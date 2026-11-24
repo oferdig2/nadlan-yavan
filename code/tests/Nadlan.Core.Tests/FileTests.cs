@@ -66,7 +66,7 @@ public class FileTests
 
     [Theory]
     [InlineData("User", 1, "FILE_TARGET_NOT_FOUND")]   // no users yet
-    [InlineData("Deal", 1, "FILE_TARGET_INVALID")]
+    [InlineData("Invoice", 1, "FILE_TARGET_INVALID")] // not a file target (Deal is one since migration 031)
     [InlineData("Asset", 404, "FILE_TARGET_NOT_FOUND")]
     public async Task Upload_needs_a_real_target(string type, long id, string code)
     {

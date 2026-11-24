@@ -26,6 +26,9 @@
       { label: "Images", accept: "image/*", types: { image: "PHOTO", other: "PHOTO" } },
       { label: "Documents", types: { other: "OTHER" } }
     ],
+    // A deal's own documents (office only) and a deal task's (its parties see them): one box (migration 031).
+    Deal: [{ label: "Deal documents", types: { other: "DEAL_DOC" } }],
+    DealTask: [{ label: "Documents for this task", types: { other: "DEAL_DOC" } }],
     Asset: [
       { label: "Images", accept: "image/*", types: { image: "PHOTO", other: "PHOTO" } },
       { label: "Videos", accept: "video/*", types: { video: "VIDEO", other: "VIDEO" } },

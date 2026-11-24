@@ -54,6 +54,7 @@ public sealed class AnalyticsAppFixture : IAsyncLifetime
         Environment.SetEnvironmentVariable(MySqlDatabase.ConnectionStringEnvVar, Db.ConnectionString);
         Environment.SetEnvironmentVariable("Nadlan__Geo__CityDbPath", AnalyticsRulesTests.TestDb("GeoIP2-City-Test.mmdb"));
         Environment.SetEnvironmentVariable("Nadlan__Geo__AsnDbPath", AnalyticsRulesTests.TestDb("GeoLite2-ASN-Test.mmdb"));
+        Environment.SetEnvironmentVariable("Nadlan__Auth__PublicBaseUrl", "https://greekplot.test"); // deals' portal links, as on production
         App = new WebApplicationFactory<Program>().WithWebHostBuilder(b => b.UseEnvironment("Production"));
         _ = App.Server; // start it
     }

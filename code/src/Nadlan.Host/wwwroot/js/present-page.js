@@ -8,6 +8,8 @@
   var Nadlan = window.Nadlan;
   var esc = Nadlan.format.escapeHtml;
   var ORBIT_MS = 16000;
+  // deal-view.html: a deal's Assets for its parties (the deals portal) - no price and no sale status anywhere (owner, 2026-11-23).
+  var DEAL = $("body").hasClass("present-deal");
 
   var $title = $("[data-role=title]"), $sub = $("[data-role=sub]"), $card = $("[data-role=card]");
   var $strip = $("[data-role=strip]"), $notice = $("[data-role=notice]"), $tour = $("[data-act=tour]");
@@ -92,6 +94,7 @@
   }
 
   function price(it) {
+    if (DEAL) { return null; }
     if (it.askPrice === null || it.askPrice === undefined) { return "Price on request"; }
     try {
       return new Intl.NumberFormat("en-US", { style: "currency", currency: it.currencyCode || "EUR", maximumFractionDigits: 0 }).format(it.askPrice);
@@ -117,7 +120,7 @@
   function heading(it) { return (it.propertyType || "Property") + (it.area ? " · " + it.area : ""); }
 
   // The pin's hover text: OT / plot first when entered - how people know a plot (Alon, 2026-11-05).
-  function pinTitle(it, i) { return (i + 1) + ". " + (it.otPlot ? it.otPlot + " · " : "") + heading(it) + " · " + price(it); }
+  function pinTitle(it, i) { return (i + 1) + ". " + (it.otPlot ? it.otPlot + " · " : "") + heading(it) + (DEAL ? "" : " · " + price(it)); }
 
   function thumbOf(m) { return m.thumbUrl || (m.kind === "image" ? m.url : null); }
 
@@ -142,7 +145,7 @@
       ["Sea", it.seaMetres === null || it.seaMetres === undefined ? null : esc(Nadlan.format.seaDistance(it.seaMetres))]
     ].filter(function (f) { return f[1]; });
     return (noTitle ? "" : "<h2>" + esc(heading(it)) + "</h2>") +
-      "<span class=\"pres-status\" style=\"--c:" + (/^#[0-9a-fA-F]{6}$/.test(it.statusColor || "") ? it.statusColor : "#64748b") + "\">" + esc(it.statusName || "") + "</span>" +
+      (DEAL ? "" : "<span class=\"pres-status\" style=\"--c:" + (/^#[0-9a-fA-F]{6}$/.test(it.statusColor || "") ? it.statusColor : "#64748b") + "\">" + esc(it.statusName || "") + "</span>") +
       "<dl class=\"pres-facts\">" + facts.map(function (f) { return "<dt>" + f[0] + "</dt><dd>" + f[1] + "</dd>"; }).join("") + "</dl>";
   }
 
@@ -178,7 +181,7 @@
       var thumb = it.media && it.media.length ? thumbOf(it.media[0]) : null;
       return "<button type=\"button\" class=\"pres-chip\" data-index=\"" + i + "\">" +
         "<span class=\"pres-chip-img" + (thumb ? "" : " no-photo") + "\"" + (thumb ? " style=\"background-image:url('" + esc(thumb).replace(/'/g, "%27") + "')\"" : "") + "><span class=\"pres-num\">" + (i + 1) + "</span></span>" +
-        "<span class=\"pres-chip-text\"><strong>" + esc(heading(it)) + "</strong><span>" + price(it) + (it.otPlot ? " · " + esc(it.otPlot) : "") + "</span></span></button>";
+        "<span class=\"pres-chip-text\"><strong>" + esc(heading(it)) + "</strong><span>" + (DEAL ? (it.otPlot ? esc(it.otPlot) : esc(it.kaek || "")) : price(it) + (it.otPlot ? " · " + esc(it.otPlot) : "")) + "</span></span></button>";
     }).join("");
   }
 
@@ -541,6 +544,19 @@
     call("GET", "/state").then(function (st) {
       if (st.locked) { askPassword("Too many wrong passwords. Try again in 15 minutes."); } else if (st.needsPassword) { askPassword(""); } else { show(); }
     }, stop);
+    return;
+  }
+
+  // ---- deal-view.html?deal=12: a deal's Assets for one of its parties (the deals portal, signed in) ----------------
+
+  if (DEAL) {
+    var dealId = Number(new URLSearchParams(window.location.search).get("deal"));
+    Nadlan.api.get("/api/portal/deals/" + dealId + "/presentation").then(function (data) {
+      start(data, data);
+    }, function (err) {
+      $title.text("Deal");
+      notice(err.status === 404 ? "This deal isn't there for you. Go back to My deals." : err.message, true);
+    });
     return;
   }
 

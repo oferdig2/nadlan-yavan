@@ -9,11 +9,8 @@ public class AppPagesTests
 
     private static readonly UserAccess Admin = new() { UserId = 1, RoleCode = SecurityRoles.Admin };
 
-    // A page for people outside the office, as deal parties will get one.
-    private static readonly AppPage Portal = new("portal", "Portal", "/portal.html", new[] { "/portal.html" }, new[] { "USE_PORTAL" },
-        new[] { "/api/portal" }, Outside: true);
-
-    private static readonly IReadOnlyList<AppPage> WithPortal = AppPages.All.Append(Portal).ToList();
+    // The deals portal is the first page for people outside the office (migration 031).
+    private static readonly IReadOnlyList<AppPage> WithPortal = AppPages.All;
 
     [Fact]
     public void Landing_page_is_the_first_page_the_role_opens()
@@ -23,7 +20,7 @@ public class AppPagesTests
         Assert.Equal("/assets.html", AppPages.Home(User(Permissions.UseAssetTable))!.Url); // Agent, as today
         Assert.Equal("/work.html", AppPages.Home(User(Permissions.ManageWork))!.Url);
         Assert.Null(AppPages.Home(User(Permissions.ViewPrice))); // no page at all
-        Assert.Equal("/portal.html", AppPages.Home(User("USE_PORTAL"), WithPortal)!.Url);
+        Assert.Equal("/portal.html", AppPages.Home(User(Permissions.UseDealsPortal), WithPortal)!.Url);
     }
 
     [Theory]
@@ -74,7 +71,7 @@ public class AppPagesTests
     [Fact]
     public void Outside_users_reach_only_their_pages_and_their_apis()
     {
-        var party = User("USE_PORTAL", Permissions.ViewPrice);
+        var party = User(Permissions.UseDealsPortal, Permissions.ViewPrice);
         Assert.True(AppPages.OutsideOnly(party, WithPortal));
         Assert.Null(AppPages.RedirectFor(party, "/portal.html", WithPortal));
         foreach (var path in new[] { "/index.html", "/assets.html", "/admin.html", "/present.html", "/work.html", "/connect-importer.html" })
@@ -96,7 +93,7 @@ public class AppPagesTests
     [Fact]
     public void An_office_user_who_also_has_the_outside_page_stays_an_office_user()
     {
-        var both = User(Permissions.UseMap, "USE_PORTAL");
+        var both = User(Permissions.UseMap, Permissions.UseDealsPortal);
         Assert.False(AppPages.OutsideOnly(both, WithPortal));
         Assert.Null(AppPages.RedirectFor(both, "/portal.html", WithPortal));
         Assert.Null(AppPages.RedirectFor(both, "/admin.html", WithPortal));

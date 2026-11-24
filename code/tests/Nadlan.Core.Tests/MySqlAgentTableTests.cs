@@ -188,6 +188,16 @@ public class MySqlAgentTableTests : IClassFixture<ScratchMySql>
 
             // Back to version 17 - what production has - plus a role an Admin made there, then 018 again.
             await c.ExecuteAsync("""
+                DELETE FROM schema_version WHERE version = 31;
+                DROP TABLE deal_document, deal_task_role, deal_task, deal_party, deal_asset, deal, deal_task_template_role, deal_task_template, deal_task_status, deal_status;
+                ALTER TABLE file_attachment DROP CHECK ck_file_attachment_target;
+                ALTER TABLE file_attachment ADD CONSTRAINT ck_file_attachment_target CHECK (attached_to_type IN ('Parcel', 'Asset', 'Portfolio', 'Contact', 'User', 'MapDrop'));
+                DELETE FROM file_type WHERE code = 'DEAL_DOC';
+                DELETE rp FROM role_permission rp JOIN permission p ON p.permission_id = rp.permission_id WHERE p.code IN ('CREATE_DEALS', 'USE_DEALS_PORTAL');
+                DELETE FROM permission WHERE code IN ('CREATE_DEALS', 'USE_DEALS_PORTAL');
+                DELETE FROM security_role WHERE code IN ('CUSTOMER', 'LAWYER');
+                DELETE FROM contact_role WHERE code IN ('BUYER', 'SELLER', 'OFFICE', 'NOTARY', 'ACCOUNTANT');
+                ALTER TABLE contact_role DROP COLUMN is_system;
                 DELETE FROM schema_version WHERE version = 30;
                 DROP TABLE video_capture;
                 DELETE FROM schema_version WHERE version = 29;
@@ -225,7 +235,8 @@ public class MySqlAgentTableTests : IClassFixture<ScratchMySql>
             var before = await RolePermissionsAsync(c);
 
             Assert.Equal(new[] { "018_agent_table_areas" }, (await migrator.MigrateAsync()).Take(1).ToArray()); // later ones follow
-            var after = (await RolePermissionsAsync(c)).ToDictionary(x => x.Key, x => x.Value.Where(code => code != Permissions.ManageWork && code != Permissions.SharePresentation && code != Permissions.ViewAnalytics && code != Permissions.ViewAnalyticsPage).ToHashSet()); // 021, 025, 026, 027 add those
+            // 021, 025, 026, 027, 031 add those; 031 also adds the Customer and Lawyer roles (the deals portal only).
+            var after = (await RolePermissionsAsync(c)).Where(x => x.Key is not ("CUSTOMER" or "LAWYER")).ToDictionary(x => x.Key, x => x.Value.Where(code => code != Permissions.ManageWork && code != Permissions.SharePresentation && code != Permissions.ViewAnalytics && code != Permissions.ViewAnalyticsPage && code != Permissions.CreateDeals && code != Permissions.UseDealsPortal).ToHashSet());
 
             Assert.Equal(before.Keys.Order(), after.Keys.Order());
             foreach (var (role, had) in before)

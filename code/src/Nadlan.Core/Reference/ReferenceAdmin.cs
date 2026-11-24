@@ -13,10 +13,22 @@ public enum ReferenceTable
     ContactRole,
     FileType,
     GeographicArea,
+    DealStatus,
+    DealTaskStatus,
 }
 
-/// <summary>A row of any lookup table. Color: statuses only; Category: file types only.</summary>
-public sealed record ReferenceRow(int Id, string Code, string Name, bool IsActive, int SortOrder, string? Color, string? Category);
+/// <summary>
+/// A row of any lookup table. Color: statuses only; Category: file types only. IsSystem: a contact role the deals module
+/// uses (Buyer, Seller, Office - migration 031), which stays active.
+/// </summary>
+public sealed record ReferenceRow(int Id, string Code, string Name, bool IsActive, int SortOrder, string? Color, string? Category, bool IsSystem)
+{
+    /// <summary>A row of a list without system rows (also what Dapper uses for those tables: one column less).</summary>
+    public ReferenceRow(int Id, string Code, string Name, bool IsActive, int SortOrder, string? Color, string? Category)
+        : this(Id, Code, Name, IsActive, SortOrder, Color, Category, false)
+    {
+    }
+}
 
 public interface IReferenceAdminStore
 {
@@ -71,7 +83,12 @@ public sealed partial class ReferenceAdminService
                 "Only an Admin can move a file type to another category: it changes who can see every file of that type.");
         }
 
-        await _store.UpdateAsync(table, Validate(table, input with { Code = existing.Code }), ct);
+        if (existing.IsSystem && !input.IsActive)
+        {
+            throw new DomainValidationException("REFERENCE_SYSTEM_ROW", $"{existing.Name} is used by deals: it stays active (its name can change).");
+        }
+
+        await _store.UpdateAsync(table, Validate(table, input with { Code = existing.Code, IsSystem = existing.IsSystem }), ct);
     }
 
     private static ReferenceRow Validate(ReferenceTable table, ReferenceRow row)
@@ -84,12 +101,12 @@ public sealed partial class ReferenceAdminService
         }
 
         var color = row.Color;
-        if (table == ReferenceTable.AssetStatus)
+        if (table is ReferenceTable.AssetStatus or ReferenceTable.DealStatus or ReferenceTable.DealTaskStatus)
         {
             color = TextNormalize.NullIfBlank(color) ?? "#2563eb";
             if (!ColorPattern().IsMatch(color))
             {
-                throw new DomainValidationException("REFERENCE_COLOR_INVALID", "Map colour must look like #16a34a.");
+                throw new DomainValidationException("REFERENCE_COLOR_INVALID", "The colour must look like #16a34a.");
             }
         }
 

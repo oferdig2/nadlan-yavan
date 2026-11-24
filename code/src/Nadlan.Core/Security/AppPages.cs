@@ -23,8 +23,18 @@ public static class AppPages
     public static readonly AppPage Work = new("work", "Work requests", "/work.html", new[] { "/work.html" }, new[] { Permissions.ManageWork });
     public static readonly AppPage Analytics = new("analytics", "Analytics", "/analytics.html", new[] { "/analytics.html" }, new[] { Permissions.ViewAnalyticsPage });
 
+    /// <summary>The office's deals: the list and one deal (migration 031).</summary>
+    public static readonly AppPage Deals = new("deals", "Deals", "/deals.html", new[] { "/deals.html", "/deal.html" }, new[] { Permissions.CreateDeals });
+
+    /// <summary>
+    /// The deals portal for the parties (owner, 2026-11-23): their deals, with the 2D / 3D view of the deal's Assets.
+    /// Customers and lawyers have only this page, so they reach nothing else - no other page, no other API.
+    /// </summary>
+    public static readonly AppPage Portal = new("portal", "My deals", "/portal.html", new[] { "/portal.html", "/deal-view.html" },
+        new[] { Permissions.UseDealsPortal }, ApiPrefixes: new[] { "/api/portal" }, Outside: true);
+
     /// <summary>In landing order. The same permissions the pages' own scripts check, so nobody's access changes.</summary>
-    public static readonly IReadOnlyList<AppPage> All = new[] { Map, Table, Work, Analytics };
+    public static readonly IReadOnlyList<AppPage> All = new[] { Map, Table, Work, Analytics, Deals, Portal };
 
     /// <summary>The page at this path (e.g. "/index.html"), or null for pages not governed by a page permission.</summary>
     public static AppPage? ForPath(string? path, IReadOnlyList<AppPage>? pages = null)
