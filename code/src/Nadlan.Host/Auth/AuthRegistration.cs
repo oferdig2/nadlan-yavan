@@ -15,8 +15,11 @@ public static class AuthRegistration
     /// <summary>Header every state-changing API call must carry (api.js adds it). A cross-site form can't set it.</summary>
     public const string CsrfHeader = "X-Nadlan-Request";
 
-    // Pages that need a signed-in user; the rest (login, password, js, css) are public files.
-    private static readonly string[] ProtectedPages = { "/index.html", "/assets.html", "/admin.html", "/connect-importer.html", "/present.html", "/work.html", "/analytics.html" };
+    // Pages that need a signed-in user; the rest (login, password, js, css) are public files. Every page with a page
+    // permission (AppPages) is one of them.
+    private static readonly string[] ProtectedPages = new[] { "/index.html", "/assets.html", "/admin.html", "/connect-importer.html", "/present.html", "/work.html", "/analytics.html" }
+        .Concat(AppPages.All.SelectMany(p => p.Paths).Where(p => p != "/"))
+        .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
     public static IServiceCollection AddNadlanAuth(this IServiceCollection services, IConfiguration configuration, MySqlDatabase db)
     {
@@ -127,16 +130,25 @@ public static class AuthRegistration
 
         app.UseDefaultFiles();
 
-        // Signed-out visitors of the map/admin page go to the login page instead of an empty shell.
+        // Signed-out visitors of the map/admin page go to the login page instead of an empty shell. Signed-in users who may
+        // not open the page (AppPages) go to their landing page: after any sign-in, "/" takes an Agent to the table.
         app.Use(async (context, next) =>
         {
             if (HttpMethods.IsGet(context.Request.Method)
-                && ProtectedPages.Contains(context.Request.Path.Value ?? "", StringComparer.OrdinalIgnoreCase)
-                && !(await context.AuthenticateAsync(AuthSchemes.Cookie)).Succeeded)
+                && ProtectedPages.Contains(context.Request.Path.Value ?? "", StringComparer.OrdinalIgnoreCase))
             {
-                var returnUrl = Uri.EscapeDataString(context.Request.Path + context.Request.QueryString);
-                context.Response.Redirect($"/login.html?returnUrl={returnUrl}");
-                return;
+                if (!(await context.AuthenticateAsync(AuthSchemes.Cookie)).Succeeded)
+                {
+                    var returnUrl = Uri.EscapeDataString(context.Request.Path + context.Request.QueryString);
+                    context.Response.Redirect($"/login.html?returnUrl={returnUrl}");
+                    return;
+                }
+
+                if (context.GetUserAccess() is { } me && AppPages.RedirectFor(me, context.Request.Path.Value) is { } landing)
+                {
+                    context.Response.Redirect(landing);
+                    return;
+                }
             }
 
             await next();
@@ -194,6 +206,14 @@ public static class AuthRegistration
                     && !context.Request.Path.StartsWithSegments("/api/auth"))
                 {
                     await WriteErrorAsync(context.Response, StatusCodes.Status403Forbidden, "PASSWORD_CHANGE_REQUIRED", "Choose a new password first.");
+                    return;
+                }
+
+                // People outside the office (a role that opens only outside pages) reach their pages' APIs and nothing
+                // else - 404, like anything else they may not see.
+                if (context.GetUserAccess() is { } me && !AppPages.ApiAllowed(me, context.Request.Path.Value))
+                {
+                    await WriteErrorAsync(context.Response, StatusCodes.Status404NotFound, "NOT_FOUND", "Not found.");
                     return;
                 }
             }
