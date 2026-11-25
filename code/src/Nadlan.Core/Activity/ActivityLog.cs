@@ -55,6 +55,8 @@ public static class ActivityActions
     public const string DealPortalDownload = "DealPortalDownload";
     public const string DealPortalUpload = "DealPortalUpload";
     public const string DealPortalFileDeleted = "DealPortalFileDeleted";
+    public const string DealAssetsChanged = "DealAssetsChanged";
+    public const string DealVisibilityChanged = "DealVisibilityChanged";
 }
 
 public sealed record ActivityEntry(string EntityType, long EntityId, string ActionType, string Summary, object? Metadata = null)

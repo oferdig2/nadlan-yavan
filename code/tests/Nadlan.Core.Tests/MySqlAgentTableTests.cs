@@ -188,6 +188,8 @@ public class MySqlAgentTableTests : IClassFixture<ScratchMySql>
 
             // Back to version 17 - what production has - plus a role an Admin made there, then 018 again.
             await c.ExecuteAsync("""
+                DELETE FROM schema_version WHERE version = 32;
+                DROP TABLE deal_document_hidden, deal_task_hidden;
                 DELETE FROM schema_version WHERE version = 31;
                 DROP TABLE deal_document, deal_task_role, deal_task, deal_party, deal_asset, deal, deal_task_template_role, deal_task_template, deal_task_status, deal_status;
                 ALTER TABLE file_attachment DROP CHECK ck_file_attachment_target;

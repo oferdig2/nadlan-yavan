@@ -90,6 +90,9 @@ public sealed record DealParty
     public decimal? OwnershipPercent { get; init; }
     public string? Notes { get; init; }
 
+    /// <summary>Sees the property in the portal: the deal's Assets and the 2D / 3D view (migration 032; per Contact on the deal).</summary>
+    public bool CanSeeAssets { get; init; } = true;
+
     // The Contact's GreekPlot login, if it has one.
     public long? UserId { get; init; }
     public string? UserRoleName { get; init; }
@@ -148,6 +151,12 @@ public sealed record DealDocument
     /// <summary>The task the document is on; null = on the deal itself (office only).</summary>
     public long? DealTaskId => AttachedToType == Files.FileTargetTypes.DealTask ? AttachedToId : null;
 }
+
+/// <summary>A task or document (ItemId) hidden from one party's Contact (migration 032).</summary>
+public sealed record DealHidden(long ItemId, long ContactId);
+
+/// <summary>An Asset the deal manager may add: found by KAEK or OT / plot.</summary>
+public sealed record DealAssetCandidate(long AssetId, string? Kaek, string? OtPlot, string? PropertyType, string? Area, string? StatusName);
 
 public sealed record DealStatusItem(int Id, string Code, string Name, string Color, bool IsClosed, bool IsActive, int SortOrder);
 
@@ -237,6 +246,15 @@ public interface IDealStore
     Task<IReadOnlyList<DealRoleItem>> ListRolesAsync(CancellationToken ct = default);
     Task<IReadOnlyList<DealTaskTemplate>> ListTemplatesAsync(CancellationToken ct = default);
     Task<int> SaveTemplateAsync(DealTaskTemplate template, CancellationToken ct = default);
+
+    // Finer control (migration 032): it only ever hides.
+    Task<IReadOnlyList<DealHidden>> ListTaskHiddenAsync(long dealId, CancellationToken ct = default);
+    Task<IReadOnlyList<DealHidden>> ListDocumentHiddenAsync(long dealId, CancellationToken ct = default);
+    Task SetTaskHiddenAsync(long dealTaskId, IReadOnlyList<long> contactIds, CancellationToken ct = default);
+    Task SetDocumentHiddenAsync(long fileAttachmentId, IReadOnlyList<long> contactIds, CancellationToken ct = default);
+
+    /// <summary>For every party row of this Contact on the deal.</summary>
+    Task SetCanSeeAssetsAsync(long dealId, long contactId, bool canSeeAssets, CancellationToken ct = default);
 
     // The portal: everything starts from the signed-in user's Contact.
     Task<IReadOnlyList<PortalDealRow>> ListDealsOfContactAsync(long contactId, CancellationToken ct = default);

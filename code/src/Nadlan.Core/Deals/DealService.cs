@@ -1,4 +1,5 @@
 using Nadlan.Core.Activity;
+using Nadlan.Core.Assets;
 using Nadlan.Core.Security;
 using Nadlan.Core.Text;
 using Nadlan.Core.Validation;
@@ -39,14 +40,18 @@ public sealed record PortalDocumentView(long FileAttachmentId, long DealTaskId, 
 
 public sealed record PortalTaskView(DealTask Task, bool CanUpload, IReadOnlyList<PortalDocumentView> Documents);
 
-/// <summary>One deal as one party sees it: only the tasks where their roles are in play.</summary>
-public sealed record PortalDealView(Deal Deal, IReadOnlyList<string> MyRoles, IReadOnlyList<DealAssetRow> Assets, IReadOnlyList<PortalTaskView> Tasks);
+/// <summary>
+/// One deal as one party sees it: only the tasks where their roles are in play and that aren't hidden from them; the
+/// property only when they may see it (CanSeeAssets, migration 032).
+/// </summary>
+public sealed record PortalDealView(Deal Deal, IReadOnlyList<string> MyRoles, IReadOnlyList<DealAssetRow> Assets, IReadOnlyList<PortalTaskView> Tasks,
+    bool CanSeeAssets = true);
 
 public sealed record PortalDealSummary(PortalDealRow Deal, IReadOnlyList<string> MyRoles, int AssetCount, int TaskCount, int DocumentCount, int AssignedToMe);
 
 /// <summary>Everything the deal page shows the office.</summary>
 public sealed record DealOfficeView(Deal Deal, IReadOnlyList<DealAssetRow> Assets, IReadOnlyList<DealParty> Parties, IReadOnlyList<DealTask> Tasks,
-    IReadOnlyList<DealTaskRole> TaskRoles, IReadOnlyList<DealDocument> Documents);
+    IReadOnlyList<DealTaskRole> TaskRoles, IReadOnlyList<DealDocument> Documents, IReadOnlyList<DealHidden> TaskHidden, IReadOnlyList<DealHidden> DocumentHidden);
 
 public sealed record PortalLink(string Token, AppUser User, bool UserCreated);
 
@@ -57,20 +62,23 @@ public sealed class DealService
     private const int MaxGroup = 100;
     private const int MaxReference = 200;
     private const int MaxPartyNotes = 500;
+    private const int MaxAssets = 50;
 
     private readonly IDealStore _store;
     private readonly AccessPolicy _policy;
     private readonly IUserStore _users;
     private readonly AuthService _auth;
     private readonly IActivityLog _activity;
+    private readonly IAssetStore? _assets;
 
-    public DealService(IDealStore store, AccessPolicy policy, IUserStore users, AuthService auth, IActivityLog? activity = null)
+    public DealService(IDealStore store, AccessPolicy policy, IUserStore users, AuthService auth, IActivityLog? activity = null, IAssetStore? assets = null)
     {
         _store = store;
         _policy = policy;
         _users = users;
         _auth = auth;
         _activity = activity ?? NullActivityLog.Instance;
+        _assets = assets;
     }
 
     private Task RecordAsync(long dealId, string action, string summary, object? metadata = null, CancellationToken ct = default)
@@ -126,7 +134,123 @@ public sealed class DealService
     {
         var deal = await RequireManagedAsync(me, dealId, ct);
         return new DealOfficeView(deal, await _store.ListAssetsAsync(dealId, ct), await _store.ListPartiesAsync(dealId, ct),
-            await _store.ListTasksAsync(dealId, ct), await _store.ListTaskRolesAsync(dealId, ct), await _store.ListDocumentsAsync(dealId, ct));
+            await _store.ListTasksAsync(dealId, ct), await _store.ListTaskRolesAsync(dealId, ct), await _store.ListDocumentsAsync(dealId, ct),
+            await _store.ListTaskHiddenAsync(dealId, ct), await _store.ListDocumentHiddenAsync(dealId, ct));
+    }
+
+    // ---- Assets (V2: several per deal, owner 2026-11-23 "later we add asset picker") ---------------------------
+
+    /// <summary>The deal's Assets, in this order: 1 to 50; one added must be visible to the manager. Seller suggestions follow them.</summary>
+    public async Task SetAssetsAsync(UserAccess me, long dealId, IReadOnlyList<long> assetIds, CancellationToken ct = default)
+    {
+        await RequireManagedAsync(me, dealId, ct);
+        var ids = assetIds.Distinct().ToList();
+        if (ids.Count is 0 or > MaxAssets)
+        {
+            throw new DomainValidationException("DEAL_ASSETS_INVALID", $"A deal has 1 to {MaxAssets} Assets.");
+        }
+
+        var before = (await _store.ListAssetsAsync(dealId, ct)).Select(a => a.AssetId).ToHashSet();
+        var added = ids.Where(id => !before.Contains(id)).ToList();
+        foreach (var id in added)
+        {
+            await _policy.RequireAssetViewAsync(me, id, ct); // only Assets this user can see; one already on the deal may stay
+        }
+
+        await _store.SetAssetsAsync(dealId, ids, ct);
+        var removed = before.Where(id => !ids.Contains(id)).ToList();
+        if (added.Count + removed.Count > 0)
+        {
+            await RecordAsync(dealId, ActivityActions.DealAssetsChanged,
+                "Assets: " + string.Join(", ", added.Select(a => "+" + a).Concat(removed.Select(r => "-" + r))) + ".", new { added, removed }, ct);
+        }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex OtPlotText = new(
+        @"^\s*(?:OT\s*)?([0-9]+[A-Za-zΑ-Ωα-ω]*)\s*(?:/|\s+plot\s+|\s+)\s*([0-9]+[A-Za-zΑ-Ωα-ω]*)\s*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    private static readonly System.Text.RegularExpressions.Regex OtText = new(@"^\s*(?:OT\s*)?([0-9]+[A-Za-zΑ-Ωα-ω]*)\s*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>Assets this user can see, found by OT / plot ("9/83", "OT 9 plot 83"), an OT alone ("OT 9"), else the KAEK ("contains").</summary>
+    public async Task<IReadOnlyList<DealAssetCandidate>> SearchAssetsAsync(UserAccess me, string? text, CancellationToken ct = default)
+    {
+        RequireCreate(me);
+        var q = TextNormalize.NullIfBlank(text);
+        if (q is null || _assets is null)
+        {
+            return Array.Empty<DealAssetCandidate>();
+        }
+
+        var query = new AssetQuery { Scope = me.Scope, ExcludeBeaches = true, Limit = 200 };
+        if (OtPlotText.Match(q) is { Success: true } both)
+        {
+            query = query with { Ot = both.Groups[1].Value, Plot = both.Groups[2].Value };
+        }
+        else if (q.Length <= 8 && OtText.Match(q) is { Success: true } ot)
+        {
+            query = query with { Ot = ot.Groups[1].Value };
+        }
+        else
+        {
+            query = query with { RegistryId = q };
+        }
+
+        return (await _assets.QueryAsync(query, ct)).GroupBy(a => a.AssetId).Take(20).Select(g =>
+        {
+            var rows = g.ToList();
+            var otPlots = string.Join(", ", rows.Where(a => a.Ot is not null || a.Plot is not null).Select(a => "OT " + (a.Ot ?? "—") + " / Plot " + (a.Plot ?? "—")).Distinct());
+            return new DealAssetCandidate(g.Key, rows.Where(a => !a.RegistryIdIsProvisional).Select(a => a.RegistryId).FirstOrDefault(),
+                otPlots.Length > 0 ? otPlots : null, rows[0].PropertyTypeName, rows[0].GeographicArea, rows[0].StatusName);
+        }).ToList();
+    }
+
+    // ---- finer control: what each party sees (V2, migration 032) - it only ever hides --------------------------
+
+    private async Task<DealParty> RequirePartyOfDealAsync(long dealId, long dealPartyId, CancellationToken ct)
+        => (await _store.ListPartiesAsync(dealId, ct)).FirstOrDefault(p => p.DealPartyId == dealPartyId) ?? throw new EntityNotFoundException("DealParty", dealPartyId);
+
+    /// <summary>Whether this party (their Contact, every role they hold here) sees the property: the Assets and the 2D / 3D view.</summary>
+    public async Task SetPartySeesAssetsAsync(UserAccess me, long dealId, long dealPartyId, bool canSeeAssets, CancellationToken ct = default)
+    {
+        await RequireManagedAsync(me, dealId, ct);
+        var party = await RequirePartyOfDealAsync(dealId, dealPartyId, ct);
+        await _store.SetCanSeeAssetsAsync(dealId, party.ContactId, canSeeAssets, ct);
+        await RecordAsync(dealId, ActivityActions.DealVisibilityChanged, $"{party.ContactName} {(canSeeAssets ? "sees" : "no longer sees")} the property.",
+            new { party.ContactId, canSeeAssets }, ct);
+    }
+
+    private async Task<List<long>> PartyContactsAsync(long dealId, IReadOnlyList<long> contactIds, CancellationToken ct)
+    {
+        var onDeal = (await _store.ListPartiesAsync(dealId, ct)).Select(p => p.ContactId).ToHashSet();
+        var ids = contactIds.Distinct().ToList();
+        return ids.All(onDeal.Contains) ? ids : throw new DomainValidationException("DEAL_PARTY_INVALID", "Hide it only from parties of this deal.");
+    }
+
+    private static string Parties(int n) => n == 1 ? "1 party" : $"{n} parties";
+
+    /// <summary>The parties (Contacts) a task is hidden from, even when one of their roles is in play there.</summary>
+    public async Task SetTaskHiddenAsync(UserAccess me, long dealId, long dealTaskId, IReadOnlyList<long> contactIds, CancellationToken ct = default)
+    {
+        await RequireManagedAsync(me, dealId, ct);
+        var task = await _store.GetTaskAsync(dealTaskId, ct);
+        if (task is null || task.DealId != dealId)
+        {
+            throw new EntityNotFoundException("DealTask", dealTaskId);
+        }
+
+        var ids = await PartyContactsAsync(dealId, contactIds, ct);
+        await _store.SetTaskHiddenAsync(dealTaskId, ids, ct);
+        await RecordAsync(dealId, ActivityActions.DealVisibilityChanged, $"Task {task.Name}: hidden from {Parties(ids.Count)}.", new { dealTaskId, contactIds = ids }, ct);
+    }
+
+    /// <summary>The parties (Contacts) a document is hidden from, even when they see its task.</summary>
+    public async Task SetDocumentHiddenAsync(UserAccess me, long fileAttachmentId, IReadOnlyList<long> contactIds, CancellationToken ct = default)
+    {
+        var doc = await _store.GetDocumentAsync(fileAttachmentId, ct) ?? throw new EntityNotFoundException("File", fileAttachmentId);
+        await RequireManagedAsync(me, doc.DealId, ct);
+        var ids = await PartyContactsAsync(doc.DealId, contactIds, ct);
+        await _store.SetDocumentHiddenAsync(fileAttachmentId, ids, ct);
+        await RecordAsync(doc.DealId, ActivityActions.DealVisibilityChanged, $"{doc.OriginalFileName}: hidden from {Parties(ids.Count)}.", new { fileAttachmentId, contactIds = ids }, ct);
     }
 
     public async Task UpdateAsync(UserAccess me, long dealId, DealUpdate input, CancellationToken ct = default)
@@ -460,7 +584,7 @@ public sealed class DealService
     // ---- the portal: one party's view ---------------------------------------------------------------------------
 
     /// <summary>This user's roles on the deal: their Contact must be a party, else the deal doesn't exist for them.</summary>
-    private async Task<(Deal Deal, IReadOnlyList<int> Roles, IReadOnlySet<long> MyPartyIds)> RequirePartyAsync(UserAccess me, long dealId, CancellationToken ct)
+    private async Task<(Deal Deal, IReadOnlyList<int> Roles, IReadOnlySet<long> MyPartyIds, long ContactId)> RequirePartyAsync(UserAccess me, long dealId, CancellationToken ct)
     {
         if (!me.Has(Permissions.UseDealsPortal) || me.ContactId is not long contactId)
         {
@@ -475,7 +599,7 @@ public sealed class DealService
         }
 
         var mine = (await _store.ListPartiesAsync(dealId, ct)).Where(p => p.ContactId == contactId).Select(p => p.DealPartyId).ToHashSet();
-        return (deal, roles, mine);
+        return (deal, roles, mine, contactId);
     }
 
     public async Task<IReadOnlyList<PortalDealSummary>> PortalDealsAsync(UserAccess me, CancellationToken ct = default)
@@ -498,17 +622,22 @@ public sealed class DealService
 
     public async Task<PortalDealView> PortalDealAsync(UserAccess me, long dealId, CancellationToken ct = default)
     {
-        var (deal, roles, mine) = await RequirePartyAsync(me, dealId, ct);
+        var (deal, roles, mine, contactId) = await RequirePartyAsync(me, dealId, ct);
+        var parties = await _store.ListPartiesAsync(dealId, ct);
+        var hiddenTasks = (await _store.ListTaskHiddenAsync(dealId, ct)).Where(h => h.ContactId == contactId).Select(h => h.ItemId).ToHashSet();
+        var hiddenDocs = (await _store.ListDocumentHiddenAsync(dealId, ct)).Where(h => h.ContactId == contactId).Select(h => h.ItemId).ToHashSet();
         var taskRoles = (await _store.ListTaskRolesAsync(dealId, ct)).ToLookup(r => r.DealTaskId);
-        var documents = (await _store.ListDocumentsAsync(dealId, ct)).Where(d => d.DealTaskId is not null).ToLookup(d => d.DealTaskId!.Value);
+        var documents = (await _store.ListDocumentsAsync(dealId, ct)).Where(d => d.DealTaskId is not null && !hiddenDocs.Contains(d.FileAttachmentId))
+            .ToLookup(d => d.DealTaskId!.Value);
         var tasks = (await _store.ListTasksAsync(dealId, ct))
-            .Where(t => DealRules.TaskVisible(taskRoles[t.DealTaskId], roles))
+            .Where(t => DealRules.TaskVisible(taskRoles[t.DealTaskId], roles) && !hiddenTasks.Contains(t.DealTaskId))
             .Select(t => new PortalTaskView(t, DealRules.TaskUploadable(taskRoles[t.DealTaskId], roles),
                 documents[t.DealTaskId].Select(d => new PortalDocumentView(d.FileAttachmentId, t.DealTaskId, d.OriginalFileName, d.MimeType, d.FileSize, d.Stage,
                     d.UploadedUtc, d.AssignedToDealPartyId is long a && mine.Contains(a), d.UploadedByUserId == me.UserId)).ToList()))
             .ToList();
         var roleNames = (await _store.ListRolesAsync(ct)).Where(r => roles.Contains(r.Id)).Select(r => r.Name).ToList();
-        return new PortalDealView(deal, roleNames, await _store.ListAssetsAsync(dealId, ct), tasks);
+        var seesAssets = parties.Where(p => p.ContactId == contactId).Any(p => p.CanSeeAssets);
+        return new PortalDealView(deal, roleNames, seesAssets ? await _store.ListAssetsAsync(dealId, ct) : Array.Empty<DealAssetRow>(), tasks, seesAssets);
     }
 
     /// <summary>A document this party may open: Ready, on a task where one of their roles is in play. Else "not found".</summary>
@@ -522,8 +651,10 @@ public sealed class DealService
 
         try
         {
-            var (_, roles, _) = await RequirePartyAsync(me, doc.DealId, ct);
-            if (DealRules.TaskVisible((await _store.ListTaskRolesAsync(doc.DealId, ct)).Where(r => r.DealTaskId == taskId), roles))
+            var (_, roles, _, contactId) = await RequirePartyAsync(me, doc.DealId, ct);
+            if (DealRules.TaskVisible((await _store.ListTaskRolesAsync(doc.DealId, ct)).Where(r => r.DealTaskId == taskId), roles)
+                && !(await _store.ListTaskHiddenAsync(doc.DealId, ct)).Contains(new DealHidden(taskId, contactId))
+                && !(await _store.ListDocumentHiddenAsync(doc.DealId, ct)).Contains(new DealHidden(fileAttachmentId, contactId)))
             {
                 return doc;
             }
@@ -542,8 +673,13 @@ public sealed class DealService
         var task = await _store.GetTaskAsync(dealTaskId, ct) ?? throw new EntityNotFoundException("DealTask", dealTaskId);
         try
         {
-            var (_, roles, _) = await RequirePartyAsync(me, task.DealId, ct);
+            var (_, roles, _, contactId) = await RequirePartyAsync(me, task.DealId, ct);
             var taskRoles = (await _store.ListTaskRolesAsync(task.DealId, ct)).Where(r => r.DealTaskId == dealTaskId).ToList();
+            if ((await _store.ListTaskHiddenAsync(task.DealId, ct)).Contains(new DealHidden(dealTaskId, contactId)))
+            {
+                throw new EntityNotFoundException("DealTask", dealTaskId); // hidden from this party: as if it didn't exist
+            }
+
             if (DealRules.TaskUploadable(taskRoles, roles))
             {
                 return task;

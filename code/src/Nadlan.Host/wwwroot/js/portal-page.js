@@ -96,8 +96,11 @@
           ? "<h2>For you</h2><div class=\"portal-card\"><ul class=\"portal-docs\">" +
             d.assignedToMe.map(function (doc) { return docItem(doc, taskName[doc.dealTaskId]); }).join("") + "</ul></div>"
           : "") +
-        "<h2>Property</h2>" + d.assets.map(assetCard).join("") +
-        (d.assets.length ? "<p><a class=\"portal-big\" href=\"/deal-view.html?deal=" + d.dealId + "\">View on the map (2D / 3D)</a></p>" : "") +
+        // The office may keep the property from a party (V2): then no Assets and no map.
+        (d.canSeeAssets && d.assets.length
+          ? "<h2>Property</h2>" + d.assets.map(assetCard).join("") +
+            "<p><a class=\"portal-big\" href=\"/deal-view.html?deal=" + d.dealId + "\">View on the map (2D / 3D)</a></p>"
+          : "") +
         (d.tasks.length
           ? groups.map(function (g) { return "<h2>" + esc(g) + "</h2>" + byGroup[g].map(taskCard).join(""); }).join("")
           : "<h2>Tasks</h2><p class=\"portal-empty\">Nothing for you yet. The office adds what you need to see or send.</p>"));

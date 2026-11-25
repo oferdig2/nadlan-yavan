@@ -30,6 +30,12 @@ public static class DealEndpoints
             PartyNote, InternalNote, (Roles ?? Array.Empty<TaskRoleDto>()).Select(r => new TaskRoleInput(r.ContactRoleId, r.CanUpload)).ToList());
     }
 
+    public sealed record AssetsDto(long[]? AssetIds);
+
+    public sealed record VisibilityDto(bool CanSeeAssets);
+
+    public sealed record HiddenDto(long[]? ContactIds);
+
     public sealed record DocumentDto(string? Stage, long? AssignedToDealPartyId, long? DealTaskId, long? ReplacesFileAttachmentId);
 
     public sealed record TemplateDto(string? Name, string? Description, string? GroupName, int? SortOrder, bool? IsActive, TaskRoleDto[]? Roles)
@@ -63,6 +69,10 @@ public static class DealEndpoints
         group.MapGet("/", async (bool? closed, int? statusId, string? q, UserAccess me, DealService deals, CancellationToken ct) =>
             Results.Ok(await deals.ListAsync(me, closed, statusId, q, ct)));
 
+        // The asset picker (V2): Assets this user can see, by KAEK or OT / plot.
+        group.MapGet("/asset-search", async (string? q, UserAccess me, DealService deals, CancellationToken ct) =>
+            Results.Ok(await deals.SearchAssetsAsync(me, q, ct)));
+
         group.MapPost("/", async (NewDealDto dto, UserAccess me, DealService deals, CancellationToken ct) =>
             Results.Ok(new { dealId = await deals.CreateAsync(me, dto.AssetId, dto.Title, ct) }));
 
@@ -70,6 +80,8 @@ public static class DealEndpoints
         {
             var v = await deals.GetAsync(me, dealId, ct);
             var roles = v.TaskRoles.ToLookup(r => r.DealTaskId);
+            var taskHidden = v.TaskHidden.ToLookup(h => h.ItemId, h => h.ContactId);
+            var docHidden = v.DocumentHidden.ToLookup(h => h.ItemId, h => h.ContactId);
             return Results.Ok(new
             {
                 deal = v.Deal,
@@ -79,12 +91,14 @@ public static class DealEndpoints
                 {
                     task = t,
                     roles = roles[t.DealTaskId].Select(r => new { r.ContactRoleId, r.RoleCode, r.RoleName, r.CanUpload }),
+                    hiddenFrom = taskHidden[t.DealTaskId], // Contacts that don't see it even with their role in play (V2)
                 }),
                 documents = v.Documents.Select(d => new
                 {
                     d.FileAttachmentId, d.DealTaskId, d.OriginalFileName, d.MimeType, d.FileSize, d.UploadedUtc, d.UploadedByUserId, d.UploadedByName,
                     d.Stage, d.AssignedToDealPartyId, d.ReplacesFileAttachmentId,
                     byParty = d.UploadedByUserId is long u && v.Parties.Any(p => p.UserId == u),
+                    hiddenFrom = docHidden[d.FileAttachmentId],
                 }),
             });
         });
@@ -92,6 +106,32 @@ public static class DealEndpoints
         group.MapPut("/{dealId:long}", async (long dealId, DealDto dto, UserAccess me, DealService deals, CancellationToken ct) =>
         {
             await deals.UpdateAsync(me, dealId, new DealUpdate(dto.Title ?? "", dto.DealStatusId, dto.InternalNotes, dto.Price, dto.CurrencyCode), ct);
+            return Results.Ok(new { ok = true });
+        });
+
+        group.MapPut("/{dealId:long}/assets", async (long dealId, AssetsDto dto, UserAccess me, DealService deals, CancellationToken ct) =>
+        {
+            await deals.SetAssetsAsync(me, dealId, dto.AssetIds ?? Array.Empty<long>(), ct);
+            return Results.Ok(new { ok = true });
+        });
+
+        group.MapPut("/{dealId:long}/parties/{dealPartyId:long}/visibility", async (long dealId, long dealPartyId, VisibilityDto dto, UserAccess me,
+            DealService deals, CancellationToken ct) =>
+        {
+            await deals.SetPartySeesAssetsAsync(me, dealId, dealPartyId, dto.CanSeeAssets, ct);
+            return Results.Ok(new { ok = true });
+        });
+
+        group.MapPut("/{dealId:long}/tasks/{dealTaskId:long}/hidden", async (long dealId, long dealTaskId, HiddenDto dto, UserAccess me, DealService deals,
+            CancellationToken ct) =>
+        {
+            await deals.SetTaskHiddenAsync(me, dealId, dealTaskId, dto.ContactIds ?? Array.Empty<long>(), ct);
+            return Results.Ok(new { ok = true });
+        });
+
+        group.MapPut("/documents/{fileAttachmentId:long}/hidden", async (long fileAttachmentId, HiddenDto dto, UserAccess me, DealService deals, CancellationToken ct) =>
+        {
+            await deals.SetDocumentHiddenAsync(me, fileAttachmentId, dto.ContactIds ?? Array.Empty<long>(), ct);
             return Results.Ok(new { ok = true });
         });
 

@@ -450,7 +450,7 @@ public partial class WorkMySqlTests : IClassFixture<ScratchMySql>
     // ---- migration 021 --------------------------------------------------------------------------------------------
 
     private static readonly string[] DealTables =
-        { "deal_status", "deal_task_status", "deal_task_template", "deal_task_template_role", "deal", "deal_asset", "deal_party", "deal_task", "deal_task_role", "deal_document" };
+        { "deal_status", "deal_task_status", "deal_task_template", "deal_task_template_role", "deal", "deal_asset", "deal_party", "deal_task", "deal_task_role", "deal_document", "deal_task_hidden", "deal_document_hidden" };
 
     private static readonly string[] WorkTables =
         { "work_type", "work_request", "work_request_parcel", "work_item", "work_message", "work_file", "work_track", "work_track_batch", "work_contractor_link", "work_event" };
@@ -469,6 +469,8 @@ public partial class WorkMySqlTests : IClassFixture<ScratchMySql>
 
             // Back to version 20 - what production had - with some data there, then 021 again (and 025-027 after it).
             await c.ExecuteAsync("""
+                DELETE FROM schema_version WHERE version = 32;
+                DROP TABLE deal_document_hidden, deal_task_hidden;
                 DELETE FROM schema_version WHERE version = 31;
                 DROP TABLE deal_document, deal_task_role, deal_task, deal_party, deal_asset, deal, deal_task_template_role, deal_task_template, deal_task_status, deal_status;
                 ALTER TABLE file_attachment DROP CHECK ck_file_attachment_target;
@@ -523,7 +525,7 @@ public partial class WorkMySqlTests : IClassFixture<ScratchMySql>
                 SELECT COUNT(*) FROM role_permission rp JOIN security_role r ON r.security_role_id = rp.security_role_id WHERE r.code = 'DATA_PERSON'
                 """);
 
-            Assert.Equal(new[] { "021_work_requests", "022_work_item_remarks", "023_work_track", "024_work_contractor_link", "025_presentation_link", "026_app_events", "027_analytics_page", "028_video_renditions", "029_video_captures", "030_video_original_keep", "031_deals" },
+            Assert.Equal(new[] { "021_work_requests", "022_work_item_remarks", "023_work_track", "024_work_contractor_link", "025_presentation_link", "026_app_events", "027_analytics_page", "028_video_renditions", "029_video_captures", "030_video_original_keep", "031_deals", "032_deal_visibility" },
                 await migrator.MigrateAsync());
             var after = await TablesAsync();
 
@@ -533,7 +535,7 @@ public partial class WorkMySqlTests : IClassFixture<ScratchMySql>
                 // 031 adds one column to contact_role (is_system, the deals' Buyer / Seller / Office); nothing else changes.
                 Assert.True((table == "contact_role" ? was.Columns + ",is_system tinyint(1) NO 0" : was.Columns) == after[table].Columns, $"{table}: columns changed");
                 // 025, 026 (Data person too), 027 (Admin only), 028, 029 (tables), 030 (a column), 031 (two pages, Customer + Lawyer with the portal, 5 contact roles, a file type)
-                var added = table switch { "permission" => 6, "role_permission" => 5, "contact_role" => 6, "schema_version" => 11, "file_type" => 1, "security_role" => 2, _ => 0 };
+                var added = table switch { "permission" => 6, "role_permission" => 5, "contact_role" => 6, "schema_version" => 12, "file_type" => 1, "security_role" => 2, _ => 0 };
                 Assert.True(was.Rows + added == after[table].Rows, $"{table}: {was.Rows} rows before, {after[table].Rows} after");
             }
 

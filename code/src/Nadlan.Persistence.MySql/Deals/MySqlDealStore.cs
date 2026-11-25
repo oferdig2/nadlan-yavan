@@ -36,7 +36,7 @@ public sealed class MySqlDealStore : IDealStore
 
     private const string PartySelect = """
         SELECT p.deal_party_id, p.deal_id, p.contact_id, c.display_name AS contact_name, c.email, COALESCE(c.cell_phone, c.phone) AS phone,
-               p.contact_role_id, r.code AS role_code, r.name AS role_name, p.ownership_percent, p.notes,
+               p.contact_role_id, r.code AS role_code, r.name AS role_name, p.ownership_percent, p.notes, p.can_see_assets,
                u.user_id, sr.name AS user_role_name, u.is_active AS user_is_active, u.last_login_utc
         FROM deal_party p
         JOIN contact c ON c.contact_id = p.contact_id
@@ -500,6 +500,57 @@ public sealed class MySqlDealStore : IDealStore
 
         await tx.CommitAsync(ct);
         return id;
+    }
+
+    public async Task<IReadOnlyList<DealHidden>> ListTaskHiddenAsync(long dealId, CancellationToken ct = default)
+    {
+        await using var conn = await _db.OpenAsync(ct);
+        return (await conn.QueryAsync<DealHidden>(new CommandDefinition("""
+            SELECT h.deal_task_id AS ItemId, h.contact_id AS ContactId
+            FROM deal_task_hidden h JOIN deal_task t ON t.deal_task_id = h.deal_task_id
+            WHERE t.deal_id = @dealId
+            """, new { dealId }, cancellationToken: ct))).ToList();
+    }
+
+    public async Task<IReadOnlyList<DealHidden>> ListDocumentHiddenAsync(long dealId, CancellationToken ct = default)
+    {
+        await using var conn = await _db.OpenAsync(ct);
+        return (await conn.QueryAsync<DealHidden>(new CommandDefinition("""
+            SELECT h.file_attachment_id AS ItemId, h.contact_id AS ContactId
+            FROM deal_document_hidden h
+            JOIN file_attachment f ON f.file_attachment_id = h.file_attachment_id
+            LEFT JOIN deal_task t ON f.attached_to_type = 'DealTask' AND t.deal_task_id = f.attached_to_id
+            WHERE (f.attached_to_type = 'Deal' AND f.attached_to_id = @dealId) OR (f.attached_to_type = 'DealTask' AND t.deal_id = @dealId)
+            """, new { dealId }, cancellationToken: ct))).ToList();
+    }
+
+    private async Task SetHiddenAsync(string table, string idColumn, long id, IReadOnlyList<long> contactIds, CancellationToken ct)
+    {
+        await using var conn = await _db.OpenAsync(ct);
+        await using var tx = await conn.BeginTransactionAsync(ct);
+        await conn.ExecuteAsync(new CommandDefinition($"DELETE FROM {table} WHERE {idColumn} = @id", new { id }, tx, cancellationToken: ct));
+        foreach (var contactId in contactIds.Distinct())
+        {
+            await conn.ExecuteAsync(new CommandDefinition($"INSERT INTO {table} ({idColumn}, contact_id) VALUES (@id, @contactId)",
+                new { id, contactId }, tx, cancellationToken: ct));
+        }
+
+        await tx.CommitAsync(ct);
+    }
+
+    // Table names from these two calls only, never from input.
+    public Task SetTaskHiddenAsync(long dealTaskId, IReadOnlyList<long> contactIds, CancellationToken ct = default)
+        => SetHiddenAsync("deal_task_hidden", "deal_task_id", dealTaskId, contactIds, ct);
+
+    public Task SetDocumentHiddenAsync(long fileAttachmentId, IReadOnlyList<long> contactIds, CancellationToken ct = default)
+        => SetHiddenAsync("deal_document_hidden", "file_attachment_id", fileAttachmentId, contactIds, ct);
+
+    public async Task SetCanSeeAssetsAsync(long dealId, long contactId, bool canSeeAssets, CancellationToken ct = default)
+    {
+        await using var conn = await _db.OpenAsync(ct);
+        await conn.ExecuteAsync(new CommandDefinition("UPDATE deal_party SET can_see_assets = @canSeeAssets WHERE deal_id = @dealId AND contact_id = @contactId",
+            new { dealId, contactId, canSeeAssets }, cancellationToken: ct));
+        await TouchAsync(conn, null, dealId, ct);
     }
 
     public async Task<IReadOnlyList<PortalDealRow>> ListDealsOfContactAsync(long contactId, CancellationToken ct = default)

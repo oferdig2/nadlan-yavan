@@ -48,6 +48,7 @@ public static class PortalEndpoints
                 statusColor = v.Deal.StatusColor,
                 closed = v.Deal.StatusIsClosed,
                 myRoles = v.MyRoles,
+                canSeeAssets = v.CanSeeAssets,
                 assets = v.Assets.Select(a => new { a.AssetId, a.PropertyType, a.Area, a.Kaek, a.OtPlot, a.PlotSqm, a.HouseSqm }),
                 tasks = v.Tasks.Select(t => new
                 {
@@ -74,6 +75,11 @@ public static class PortalEndpoints
             IOptions<NadlanOptions> options, CancellationToken ct) =>
         {
             var v = await deals.PortalDealAsync(me, dealId, ct);
+            if (!v.CanSeeAssets)
+            {
+                throw new EntityNotFoundException("Deal", dealId); // the office keeps the property from this party (V2)
+            }
+
             var assetIds = v.Assets.Select(a => a.AssetId).ToList();
             var (items, total, truncated) = assetIds.Count == 0
                 ? (new List<object>(), 0, false)

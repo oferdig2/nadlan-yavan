@@ -1,7 +1,8 @@
 // One deal for the office (deal.html?id=12; ?newFromAsset=5 starts one): the header (title, status, price and internal
 // notes - office only), its Assets, the parties (Buyers, Sellers, others) with their portal links, the tasks (from templates
 // or free; roles in play with upload spots) and the documents (stage, next handler, which task, new versions).
-// Who sees what in the portal: a party sees a task when one of their roles on this deal is in play there.
+// Who sees what in the portal: a party sees a task when one of their roles on this deal is in play there - unless the
+// office hid the task or the document from them, or keeps the property from them (V2, migration 032).
 (function (window, document, $) {
   "use strict";
 
@@ -20,12 +21,51 @@
   function role(code) { return lists.roles.filter(function (r) { return r.code === code; })[0]; }
   function size(bytes) { return Nadlan.formatFileSize ? Nadlan.formatFileSize(bytes) : bytes + " B"; }
 
+  // The deal's parties once per Contact (one Contact may hold several roles).
+  function contacts() {
+    var seen = {}, list = [];
+    view.parties.forEach(function (p) {
+      if (!seen[p.contactId]) { seen[p.contactId] = { contactId: p.contactId, name: p.contactName, roles: [] }; list.push(seen[p.contactId]); }
+      seen[p.contactId].roles.push(p.roleName);
+    });
+    return list;
+  }
+  function names(contactIds) {
+    return contacts().filter(function (c) { return contactIds.indexOf(c.contactId) >= 0; }).map(function (c) { return c.name; }).join(", ");
+  }
+  function hiddenHtml(hiddenFrom, what) {
+    var list = contacts();
+    return "<h4>Hidden from <span class=\"muted\">- these parties don't see " + what + ", even with their role in play</span></h4>" +
+      (list.length ? "<div class=\"deal-chips\">" + list.map(function (c) {
+        return "<label class=\"nowrap\"><input type=\"checkbox\" data-hide=\"" + c.contactId + "\"" + (hiddenFrom.indexOf(c.contactId) >= 0 ? " checked" : "") + "> " +
+          esc(c.name) + " <span class=\"muted\">(" + esc(c.roles.join(", ")) + ")</span></label>";
+      }).join("") + "</div>" : "<p class=\"muted\">No parties yet.</p>");
+  }
+  function hiddenValue($form) { return $form.find("[data-hide]:checked").map(function () { return Number($(this).data("hide")); }).get(); }
+
   // ---- a new deal from an Asset ---------------------------------------------------------------------------------
 
   function startFromAsset(assetId) {
     $main.html("<div class=\"deal-section\"><h2>New deal</h2><p>Start a deal for Asset " + assetId + "? You run it: you add the parties, " +
       "tasks and documents, and you see it in Deals.</p><p><button type=\"button\" class=\"btn btn-primary\" data-act=\"start\">Start the deal</button> " +
-      "<a class=\"btn\" href=\"/deals.html\">Cancel</a></p></div>");
+      "<a class=\"btn\" href=\"/deals.html\">Cancel</a></p><div data-role=\"open-deals\"></div></div>");
+    // Or add it to a deal that is already open (several Assets in one deal, V2).
+    Nadlan.api.get("/api/deals", { closed: false }).then(function (rows) {
+      if (!rows.length) { return; }
+      $main.find("[data-role=open-deals]").html("<h3 class=\"deal-group\">Or add it to an open deal</h3><ul class=\"deal-rows\">" + rows.map(function (d) {
+        return "<li><span class=\"grow\">" + esc(d.title) + " <span class=\"muted\">" + d.assetCount + " asset" + (d.assetCount === 1 ? "" : "s") + "</span></span>" +
+          "<button type=\"button\" class=\"btn btn-small\" data-add-to=\"" + d.dealId + "\">Add to this deal</button></li>";
+      }).join("") + "</ul>");
+    });
+    $main.on("click", "[data-add-to]", function () {
+      var id = Number($(this).data("add-to"));
+      $(this).prop("disabled", true);
+      Nadlan.api.get("/api/deals/" + id).then(function (v) {
+        var ids = v.assets.map(function (a) { return a.assetId; });
+        if (ids.indexOf(assetId) < 0) { ids.push(assetId); }
+        return Nadlan.api.put("/api/deals/" + id + "/assets", { assetIds: ids });
+      }).then(function () { window.location.replace("/deal.html?id=" + id); }, function (err) { Nadlan.dialog.showError("Add to deal", err); });
+    });
     $main.on("click", "[data-act=start]", function () {
       var $btn = $(this).prop("disabled", true);
       Nadlan.api.post("/api/deals", { assetId: assetId }).then(function (r) {
@@ -55,11 +95,18 @@
     return "<section class=\"deal-section\"><h2>Assets" + (assets.length
       ? "<a class=\"btn btn-small\" href=\"/present.html?assets=" + assets.map(function (a) { return a.assetId; }).join(",") + "\" target=\"_blank\" rel=\"noopener\">View in 2D / 3D</a>"
       : "") + "</h2><ul class=\"deal-rows\">" +
-      assets.map(function (a) {
+      assets.map(function (a, i) {
         return "<li><span class=\"grow\"><strong>" + esc(a.propertyType || "Asset") + (a.area ? " · " + esc(a.area) : "") + "</strong> " +
           "<span class=\"muted\">" + [a.otPlot, a.kaek ? "KAEK " + a.kaek : null, a.plotSqm ? Nadlan.format.sqm(a.plotSqm) : null].filter(Boolean).map(esc).join(" · ") + "</span></span>" +
-          "<span class=\"muted\">#" + a.assetId + "</span></li>";
-      }).join("") + "</ul></section>";
+          "<span class=\"muted\">#" + a.assetId + "</span>" +
+          (assets.length > 1
+            ? "<button type=\"button\" class=\"btn btn-small\" data-asset-move=\"" + i + ",-1\"" + (i === 0 ? " disabled" : "") + " title=\"Up\">↑</button>" +
+              "<button type=\"button\" class=\"btn btn-small\" data-asset-move=\"" + i + ",1\"" + (i === assets.length - 1 ? " disabled" : "") + " title=\"Down\">↓</button>" +
+              "<button type=\"button\" class=\"btn btn-small\" data-asset-remove=\"" + a.assetId + "\" title=\"Take this Asset off the deal\">Remove</button>"
+            : "") + "</li>";
+      }).join("") + "</ul>" +
+      "<div class=\"deal-add\"><input class=\"input deal-contact\" data-role=\"asset-search\" type=\"text\" aria-label=\"Add an Asset\"> " +
+      "<span class=\"muted\">KAEK, or OT / plot (e.g. 9/83)</span></div></section>";
   }
 
   function partyRow(p) {
@@ -69,6 +116,7 @@
     return "<li><span class=\"grow\"><strong>" + esc(p.contactName) + "</strong> <span class=\"chip\">" + esc(p.roleName) + "</span>" +
       (p.ownershipPercent ? " " + esc(String(Number(p.ownershipPercent))) + "%" : "") +
       "<div class=\"muted\">" + [p.email, p.phone].filter(Boolean).map(esc).join(" · ") + (p.email || p.phone ? " · " : "") + login + "</div></span>" +
+      "<label class=\"nowrap\" title=\"The deal's Assets and the 2D / 3D view in the portal\"><input type=\"checkbox\" data-sees-assets=\"" + p.dealPartyId + "\"" + (p.canSeeAssets ? " checked" : "") + "> sees the property</label>" +
       "<button type=\"button\" class=\"btn btn-small\" data-portal=\"" + p.dealPartyId + "\">Portal link</button>" +
       "<button type=\"button\" class=\"btn btn-small\" data-remove-party=\"" + p.dealPartyId + "\">Remove</button></li>";
   }
@@ -106,6 +154,7 @@
       "<span class=\"chip\">" + esc(d.stage) + "</span>" +
       (assigned ? "<span class=\"chip\">→ " + esc(assigned.contactName) + "</span>" : "") +
       (newer ? "<span class=\"muted\">older version</span>" : "") +
+      (d.hiddenFrom.length ? "<span class=\"muted\">hidden from " + esc(names(d.hiddenFrom)) + "</span>" : "") +
       "<span class=\"muted\">" + size(d.fileSize) + " · " + day(d.uploadedUtc) + (d.uploadedByName ? " · " + esc(d.uploadedByName) + (d.byParty ? " (party)" : "") : "") + "</span>" +
       "<button type=\"button\" class=\"btn btn-small\" data-doc=\"" + d.fileAttachmentId + "\">Edit</button></li>";
   }
@@ -122,7 +171,8 @@
       "<button type=\"button\" class=\"btn btn-small\" data-delete-task=\"" + t.dealTaskId + "\">Delete</button></div>" +
       "<div class=\"deal-chips\">" + entry.roles.map(function (r) { return "<span class=\"chip" + (r.canUpload ? " up" : "") + "\" title=\"" + (r.canUpload ? "Sees it and may upload" : "Sees it") + "\">" + esc(r.roleName) + (r.canUpload ? " ↑" : "") + "</span>"; }).join("") +
         (t.waitingForRoleName ? "<span class=\"muted\">Waiting for: " + esc(t.waitingForRoleName) + "</span>" : "") +
-        (t.referenceText ? "<span class=\"muted\">Ref: " + esc(t.referenceText) + "</span>" : "") + "</div>" +
+        (t.referenceText ? "<span class=\"muted\">Ref: " + esc(t.referenceText) + "</span>" : "") +
+        (entry.hiddenFrom.length ? "<span class=\"muted\">hidden from " + esc(names(entry.hiddenFrom)) + "</span>" : "") + "</div>" +
       (t.partyNote ? "<div class=\"deal-note\">For the parties: " + esc(t.partyNote) + "</div>" : "") +
       (t.internalNote ? "<div class=\"deal-note\"><span class=\"deal-office\">office only</span> " + esc(t.internalNote) + "</div>" : "") +
       (mine.length ? "<ul class=\"deal-docs\">" + mine.map(function (d) { return docRow(d, docs); }).join("") + "</ul>" : "") +
@@ -154,15 +204,45 @@
     var d = view.deal;
     document.title = "GreekPlot — " + d.title;
     $main.html(headerHtml(d) + assetsHtml(view.assets) + partiesHtml(view.parties) + tasksHtml(view.tasks, view.documents) + dealDocsHtml(view.documents));
-    $main.find(".deal-add").each(function () {
+    $main.find(".deal-add[data-add]").each(function () { // the party pickers (the asset picker is set up below)
       var $add = $(this);
       Nadlan.initializeEntitySelector($add.find(".deal-contact"), {
         source: Nadlan.entitySources.contact, placeholder: "Find a contact…", clearOnSelect: true,
         onSelect: function (c) { addParty($add, c.contactId); }
       });
     });
+    Nadlan.initializeEntitySelector($main.find("[data-role=asset-search]"), {
+      source: {
+        search: function (term) { return Nadlan.api.get("/api/deals/asset-search", { q: term }); },
+        id: function (a) { return a.assetId; },
+        label: function (a) { return (a.otPlot || (a.kaek ? "KAEK " + a.kaek : "Asset " + a.assetId)); },
+        detail: function (a) { return [a.propertyType, a.area, a.kaek && a.otPlot ? "KAEK " + a.kaek : null, a.statusName].filter(Boolean).join(" · "); }
+      },
+      placeholder: "Add an Asset…", clearOnSelect: true,
+      onSelect: function (a) { setAssets(view.assets.map(function (x) { return x.assetId; }).concat([a.assetId])); }
+    });
     suggestSellers();
   }
+
+  function setAssets(ids) { api(Nadlan.api.put("/api/deals/" + dealId + "/assets", { assetIds: ids })); }
+
+  $main.on("click", "[data-asset-move]", function () {
+    var parts = String($(this).data("asset-move")).split(","), i = Number(parts[0]), j = i + Number(parts[1]);
+    var ids = view.assets.map(function (x) { return x.assetId; });
+    var t = ids[i]; ids[i] = ids[j]; ids[j] = t;
+    setAssets(ids);
+  });
+
+  $main.on("click", "[data-asset-remove]", function () {
+    var id = Number($(this).data("asset-remove"));
+    Nadlan.dialog.confirm("Remove Asset", "Take Asset " + id + " off this deal? Its tasks and documents stay.", "Remove").then(function (ok) {
+      if (ok) { setAssets(view.assets.map(function (x) { return x.assetId; }).filter(function (x) { return x !== id; })); }
+    });
+  });
+
+  $main.on("change", "[data-sees-assets]", function () {
+    api(Nadlan.api.put("/api/deals/" + dealId + "/parties/" + $(this).data("sees-assets") + "/visibility", { canSeeAssets: $(this).prop("checked") }));
+  });
 
   function load() {
     return Nadlan.api.get("/api/deals/" + dealId).then(function (v) { view = v; render(); }, function (err) {
@@ -303,15 +383,19 @@
       lists.roles.filter(function (x) { return x.isActive || inPlay[x.id]; }).map(function (x) {
         return "<label><input type=\"checkbox\" data-role-in=\"" + x.id + "\"" + (inPlay[x.id] ? " checked" : "") + "> " + esc(x.name) + "</label>" +
           "<label><input type=\"checkbox\" data-role-up=\"" + x.id + "\"" + (inPlay[x.id] && inPlay[x.id].canUpload ? " checked" : "") + "> may upload</label>";
-      }).join("") + "</div>");
+      }).join("") + "</div>" + hiddenHtml(entry ? entry.hiddenFrom : [], "this task"));
     var d = Nadlan.dialog.open({
       title: t ? "Task · " + t.name : "New task", content: $form, width: 620,
       buttons: [
         { text: "Save", primary: true, click: function () {
           d.busy(true);
           var body = taskBody(t, entry && entry.roles, $form);
-          var call = t ? Nadlan.api.put("/api/deals/" + dealId + "/tasks/" + t.dealTaskId, body) : Nadlan.api.post("/api/deals/" + dealId + "/tasks", body);
-          call.then(function () { d.close(); load(); }, function (err) { d.busy(false); d.showError(err.message); });
+          var hidden = hiddenValue($form);
+          var call = t ? Nadlan.api.put("/api/deals/" + dealId + "/tasks/" + t.dealTaskId, body).then(function () { return t.dealTaskId; })
+            : Nadlan.api.post("/api/deals/" + dealId + "/tasks", body).then(function (r) { return r.dealTaskId; });
+          call.then(function (taskId) {
+            return Nadlan.api.put("/api/deals/" + dealId + "/tasks/" + taskId + "/hidden", { contactIds: hidden });
+          }).then(function () { d.close(); load(); }, function (err) { d.busy(false); d.showError(err.message); load(); });
         } },
         { text: "Cancel", click: function () { d.close(); } }
       ]
@@ -362,7 +446,8 @@
       "<div class=\"form-row\"><label>A new version of<select class=\"input\" name=\"replacesFileAttachmentId\"><option value=\"\">—</option>" +
         view.documents.filter(function (x) { return x.fileAttachmentId !== doc.fileAttachmentId; })
           .map(function (x) { return opt(x.fileAttachmentId, x.originalFileName + " · " + day(x.uploadedUtc), x.fileAttachmentId === doc.replacesFileAttachmentId); }).join("") + "</select></label></div>" +
-      "<p class=\"muted\">The party assigned as next handler sees it under “For you” - when the task is one of theirs.</p>");
+      "<p class=\"muted\">The party assigned as next handler sees it under “For you” - when the task is one of theirs.</p>" +
+      hiddenHtml(doc.hiddenFrom, "this document"));
     var d = Nadlan.dialog.open({
       title: doc.originalFileName, content: $form, width: 560,
       buttons: [
@@ -372,6 +457,8 @@
           Nadlan.api.put("/api/deals/documents/" + doc.fileAttachmentId, {
             stage: r.stage, assignedToDealPartyId: r.assignedToDealPartyId ? Number(r.assignedToDealPartyId) : null,
             dealTaskId: r.dealTaskId ? Number(r.dealTaskId) : null, replacesFileAttachmentId: r.replacesFileAttachmentId ? Number(r.replacesFileAttachmentId) : null
+          }).then(function () {
+            return Nadlan.api.put("/api/deals/documents/" + doc.fileAttachmentId + "/hidden", { contactIds: hiddenValue($form) });
           }).then(function () { d.close(); load(); }, function (err) { d.busy(false); d.showError(err.message); });
         } },
         { text: "Cancel", click: function () { d.close(); } }
