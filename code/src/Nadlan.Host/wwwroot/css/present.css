@@ -110,6 +110,8 @@ html, body.present { margin: 0; height: 100%; overflow: hidden; background: #0b1
 
 @media (max-width: 720px) {
   .pres-brand { display: none; }
+  /* deal-view.html: the brand is the way back to My deals - it stays, small (E2E 2026-11-25). */
+  .present-deal .pres-brand { display: inline-block; font-size: 13px; padding: 6px 8px; text-decoration: none; }
   .pres-bar { justify-content: flex-start; }
   .pres-controls { flex-wrap: wrap; }
   /* One low row: a narrow title beside the chips, so the card above keeps its room. */
