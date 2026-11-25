@@ -228,6 +228,19 @@ public sealed class DealService
 
     private static string Parties(int n) => n == 1 ? "1 party" : $"{n} parties";
 
+    /// <summary>The title a party kept from the property sees: nothing about the plot.</summary>
+    public static string NeutralTitle(long dealId) => $"Deal {dealId}";
+
+    /// <summary>
+    /// The new list for the current parties, plus what stays hidden from people no longer on the deal: removed and added
+    /// again later, they still don't see it (the office's boxes list only current parties - review 2026-11-25).
+    /// </summary>
+    private static IReadOnlyList<long> KeepHiddenFromFormer(IEnumerable<DealHidden> existing, long itemId, IReadOnlyCollection<long> chosen, ISet<long> onDeal)
+        => chosen.Concat(existing.Where(h => h.ItemId == itemId && !onDeal.Contains(h.ContactId)).Select(h => h.ContactId)).Distinct().ToList();
+
+    private async Task<ISet<long>> PartyContactIdsAsync(long dealId, CancellationToken ct)
+        => (await _store.ListPartiesAsync(dealId, ct)).Select(p => p.ContactId).ToHashSet();
+
     /// <summary>The parties (Contacts) a task is hidden from, even when one of their roles is in play there.</summary>
     public async Task SetTaskHiddenAsync(UserAccess me, long dealId, long dealTaskId, IReadOnlyList<long> contactIds, CancellationToken ct = default)
     {
@@ -239,7 +252,7 @@ public sealed class DealService
         }
 
         var ids = await PartyContactsAsync(dealId, contactIds, ct);
-        await _store.SetTaskHiddenAsync(dealTaskId, ids, ct);
+        await _store.SetTaskHiddenAsync(dealTaskId, KeepHiddenFromFormer(await _store.ListTaskHiddenAsync(dealId, ct), dealTaskId, ids, await PartyContactIdsAsync(dealId, ct)), ct);
         await RecordAsync(dealId, ActivityActions.DealVisibilityChanged, $"Task {task.Name}: hidden from {Parties(ids.Count)}.", new { dealTaskId, contactIds = ids }, ct);
     }
 
@@ -249,7 +262,8 @@ public sealed class DealService
         var doc = await _store.GetDocumentAsync(fileAttachmentId, ct) ?? throw new EntityNotFoundException("File", fileAttachmentId);
         await RequireManagedAsync(me, doc.DealId, ct);
         var ids = await PartyContactsAsync(doc.DealId, contactIds, ct);
-        await _store.SetDocumentHiddenAsync(fileAttachmentId, ids, ct);
+        await _store.SetDocumentHiddenAsync(fileAttachmentId,
+            KeepHiddenFromFormer(await _store.ListDocumentHiddenAsync(doc.DealId, ct), fileAttachmentId, ids, await PartyContactIdsAsync(doc.DealId, ct)), ct);
         await RecordAsync(doc.DealId, ActivityActions.DealVisibilityChanged, $"{doc.OriginalFileName}: hidden from {Parties(ids.Count)}.", new { fileAttachmentId, contactIds = ids }, ct);
     }
 
@@ -614,7 +628,7 @@ public sealed class DealService
         {
             var view = await PortalDealAsync(me, row.DealId, ct);
             var docs = view.Tasks.SelectMany(t => t.Documents).ToList();
-            result.Add(new PortalDealSummary(row, view.MyRoles, view.Assets.Count, view.Tasks.Count, docs.Count, docs.Count(d => d.AssignedToMe)));
+            result.Add(new PortalDealSummary(row with { Title = view.Deal.Title }, view.MyRoles, view.Assets.Count, view.Tasks.Count, docs.Count, docs.Count(d => d.AssignedToMe)));
         }
 
         return result;
@@ -636,8 +650,11 @@ public sealed class DealService
                     d.UploadedUtc, d.AssignedToDealPartyId is long a && mine.Contains(a), d.UploadedByUserId == me.UserId)).ToList()))
             .ToList();
         var roleNames = (await _store.ListRolesAsync(ct)).Where(r => roles.Contains(r.Id)).Select(r => r.Name).ToList();
-        var seesAssets = parties.Where(p => p.ContactId == contactId).Any(p => p.CanSeeAssets);
-        return new PortalDealView(deal, roleNames, seesAssets ? await _store.ListAssetsAsync(dealId, ct) : Array.Empty<DealAssetRow>(), tasks, seesAssets);
+        // Every role row of the person must allow it (one "off" wins), and without the property the title doesn't give it
+        // away either: a new deal's title is its plot ("Plot · OT 9 / Plot 83") - review 2026-11-25.
+        var seesAssets = parties.Where(p => p.ContactId == contactId).All(p => p.CanSeeAssets);
+        var shown = seesAssets ? deal : deal with { Title = NeutralTitle(deal.DealId) };
+        return new PortalDealView(shown, roleNames, seesAssets ? await _store.ListAssetsAsync(dealId, ct) : Array.Empty<DealAssetRow>(), tasks, seesAssets);
     }
 
     /// <summary>A document this party may open: Ready, on a task where one of their roles is in play. Else "not found".</summary>

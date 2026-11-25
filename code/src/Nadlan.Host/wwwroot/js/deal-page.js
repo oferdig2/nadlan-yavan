@@ -116,7 +116,7 @@
     return "<li><span class=\"grow\"><strong>" + esc(p.contactName) + "</strong> <span class=\"chip\">" + esc(p.roleName) + "</span>" +
       (p.ownershipPercent ? " " + esc(String(Number(p.ownershipPercent))) + "%" : "") +
       "<div class=\"muted\">" + [p.email, p.phone].filter(Boolean).map(esc).join(" · ") + (p.email || p.phone ? " · " : "") + login + "</div></span>" +
-      "<label class=\"nowrap\" title=\"The deal's Assets and the 2D / 3D view in the portal\"><input type=\"checkbox\" data-sees-assets=\"" + p.dealPartyId + "\"" + (p.canSeeAssets ? " checked" : "") + "> sees the property</label>" +
+      "<label class=\"nowrap\" title=\"The deal's Assets and the 2D / 3D view in the portal. Off: no Asset, no map, and the deal shows as 'Deal " + dealId + "' to them (the title names the plot)\"><input type=\"checkbox\" data-sees-assets=\"" + p.dealPartyId + "\"" + (p.canSeeAssets ? " checked" : "") + "> sees the property</label>" +
       "<button type=\"button\" class=\"btn btn-small\" data-portal=\"" + p.dealPartyId + "\">Portal link</button>" +
       "<button type=\"button\" class=\"btn btn-small\" data-remove-party=\"" + p.dealPartyId + "\">Remove</button></li>";
   }

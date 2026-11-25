@@ -196,11 +196,15 @@ public sealed class MySqlDealStore : IDealStore
         await using var conn = await _db.OpenAsync(ct);
         try
         {
+            // Another role of a person already on the deal keeps what the office set for them: "sees the property" off stays
+            // off (review 2026-11-25). A new person: sees it.
+            var canSeeAssets = await conn.ExecuteScalarAsync<bool?>(new CommandDefinition(
+                "SELECT MIN(can_see_assets) = 1 FROM deal_party WHERE deal_id = @dealId AND contact_id = @ContactId", new { dealId, party.ContactId }, cancellationToken: ct)) ?? true;
             var id = await conn.ExecuteScalarAsync<long>(new CommandDefinition("""
-                INSERT INTO deal_party (deal_id, contact_id, contact_role_id, ownership_percent, notes, created_by_user_id)
-                VALUES (@dealId, @ContactId, @ContactRoleId, @OwnershipPercent, @Notes, @CreatedByUserId);
+                INSERT INTO deal_party (deal_id, contact_id, contact_role_id, ownership_percent, notes, created_by_user_id, can_see_assets)
+                VALUES (@dealId, @ContactId, @ContactRoleId, @OwnershipPercent, @Notes, @CreatedByUserId, @canSeeAssets);
                 SELECT LAST_INSERT_ID();
-                """, new { dealId, party.ContactId, party.ContactRoleId, party.OwnershipPercent, party.Notes, party.CreatedByUserId }, cancellationToken: ct));
+                """, new { dealId, party.ContactId, party.ContactRoleId, party.OwnershipPercent, party.Notes, party.CreatedByUserId, canSeeAssets }, cancellationToken: ct));
             await TouchAsync(conn, null, dealId, ct);
             return id;
         }

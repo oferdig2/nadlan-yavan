@@ -77,6 +77,15 @@ public partial class AnalyticsEndpointTests
             .Single(t => t.GetProperty("task").GetProperty("dealTaskId").GetInt64() == s.TaskSellerNotary);
         Assert.Equal(new[] { notary }, office.GetProperty("hiddenFrom").EnumerateArray().Select(x => x.GetInt64()).ToArray());
 
+        // Removed from the deal, the office saves the task (its boxes list current parties only), the notary comes back: still hidden.
+        Assert.Equal(204, (await SendAsync("DELETE", $"/api/deals/{s.DealId}/parties/{s.Notary}", cookie: s.Admin)).Status);
+        Assert.Equal(200, (await SendAsync("PUT", $"/api/deals/{s.DealId}/tasks/{s.TaskSellerNotary}/hidden", new { contactIds = Array.Empty<long>() }, cookie: s.Admin)).Status);
+        await AddPartyAsync(s.Admin, s.DealId, notary, "NOTARY");
+        Assert.DoesNotContain(s.TaskSellerNotary, (await PortalViewAsync(s.NotaryCookie, s.DealId)).Tasks);
+        var back = (await SendAsync("GET", $"/api/deals/{s.DealId}", cookie: s.Admin)).Body.GetProperty("tasks").EnumerateArray()
+            .Single(t => t.GetProperty("task").GetProperty("dealTaskId").GetInt64() == s.TaskSellerNotary);
+        Assert.Equal(new[] { notary }, back.GetProperty("hiddenFrom").EnumerateArray().Select(x => x.GetInt64()).ToArray()); // the office sees it again
+
         // Shown again.
         Assert.Equal(200, (await SendAsync("PUT", $"/api/deals/{s.DealId}/tasks/{s.TaskSellerNotary}/hidden", new { contactIds = Array.Empty<long>() }, cookie: s.Admin)).Status);
         Assert.Contains(s.TaskSellerNotary, (await PortalViewAsync(s.NotaryCookie, s.DealId)).Tasks);
@@ -128,8 +137,22 @@ public partial class AnalyticsEndpointTests
             .Single(p => p.GetProperty("dealPartyId").GetInt64() == s.Attorney);
         Assert.False(party.GetProperty("canSeeAssets").GetBoolean());
 
+        // Not even the title: it names the plot. The deal shows as "Deal 12" to them, on the list too.
+        Assert.Equal($"Deal {s.DealId}", attorney.GetProperty("title").GetString());
+        var realTitle = (await SendAsync("GET", $"/api/deals/{s.DealId}", cookie: s.Admin)).Body.GetProperty("deal").GetProperty("title").GetString()!;
+        Assert.DoesNotContain(realTitle, attorney.GetRawText());
+        var list = (await SendAsync("GET", "/api/portal/deals", cookie: s.AttorneyCookie)).Body.GetRawText();
+        Assert.DoesNotContain(realTitle, list);
+        Assert.Equal(realTitle, (await SendAsync("GET", $"/api/portal/deals/{s.DealId}", cookie: s.BuyerCookie)).Body.GetProperty("title").GetString());
+
+        // The same person gets a second role: "off" stays off.
+        await AddPartyAsync(s.Admin, s.DealId, s.AttorneyContact, "NOTARY");
+        Assert.Equal(0, (await SendAsync("GET", $"/api/portal/deals/{s.DealId}", cookie: s.AttorneyCookie)).Body.GetProperty("assets").GetArrayLength());
+        Assert.Equal(404, (await SendAsync("GET", $"/api/portal/deals/{s.DealId}/presentation", cookie: s.AttorneyCookie)).Status);
+
         Assert.Equal(200, (await SendAsync("PUT", $"/api/deals/{s.DealId}/parties/{s.Attorney}/visibility", new { canSeeAssets = true }, cookie: s.Admin)).Status);
         Assert.Equal(200, (await SendAsync("GET", $"/api/portal/deals/{s.DealId}/presentation", cookie: s.AttorneyCookie)).Status);
+        Assert.Equal(realTitle, (await SendAsync("GET", $"/api/portal/deals/{s.DealId}", cookie: s.AttorneyCookie)).Body.GetProperty("title").GetString());
         Assert.Contains(((await SendAsync("GET", $"/api/activity?entityType=Deal&entityId={s.DealId}", cookie: s.Admin)).Body).EnumerateArray(),
             a => a.GetProperty("actionType").GetString() == "DealVisibilityChanged");
     }
