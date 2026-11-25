@@ -68,8 +68,8 @@ public static class PortalEndpoints
             });
         });
 
-        // The deal's Assets in the 2D / 3D presentation (deal-view.html). Built for a viewer who sees these Assets and
-        // their marketing photos but no price - so no price can reach a party, whoever created the deal.
+        // The deal's Assets in the 2D / 3D presentation (deal-view.html). Built for a viewer who sees these Assets and their
+        // marketing photos but no price, and with hidePrice on top - so no price reaches a party, whoever created the deal.
         group.MapGet("/deals/{dealId:long}/presentation", async (long dealId, UserAccess me, DealService deals, IServiceProvider services,
             IOptions<NadlanOptions> options, CancellationToken ct) =>
         {
@@ -77,7 +77,7 @@ public static class PortalEndpoints
             var assetIds = v.Assets.Select(a => a.AssetId).ToList();
             var (items, total, truncated) = assetIds.Count == 0
                 ? (new List<object>(), 0, false)
-                : await PresentationEndpoints.BuildAsync(services, PortalViewer, null, assetIds, forSaleOnly: false, ct);
+                : await PresentationEndpoints.BuildAsync(services, PortalViewer, null, assetIds, forSaleOnly: false, ct, hidePrice: true);
             var maps = options.Value.Maps;
             return Results.Ok(new
             {

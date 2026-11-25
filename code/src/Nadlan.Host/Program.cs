@@ -72,8 +72,8 @@ app.MapActivityEndpoints();
 app.MapAdminEndpoints();
 app.MapMachineEndpoints();
 app.MapMapLinkEndpoints(); // "paste a Google Maps link": follows a short share link (Google hosts only)
-app.MapWorkEndpoints();
-app.MapDealsEndpoints(); // deals: the office's pages and the parties' portal (Nadlan.Host/Deals) // work requests for contractors (Nadlan.Host/Work)
+app.MapWorkEndpoints(); // work requests for contractors (Nadlan.Host/Work)
+app.MapDealsEndpoints(); // deals: the office's pages and the parties' portal (Nadlan.Host/Deals)
 app.MapAnalyticsEndpoints(); // in-house analytics: the reports (Nadlan.Host/Analytics); the page sends to /api/present-link/events
 
 app.Run();

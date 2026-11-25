@@ -245,11 +245,13 @@ public sealed class DealService
                 throw new DomainValidationException("USER_DISABLED", $"{party.ContactName}'s login is disabled. An Admin can enable it in Admin > Users.");
             }
 
-            // A link sets the password: only an Admin may hand one out for an office login (it would be a way into that account).
+            // A link sets the password, and it travels by WhatsApp: whoever holds it holds the account. So never for an office
+            // login - not even by an Admin (review 2026-11-25); an Admin makes that one in Admin > Users.
             var role = roles.FirstOrDefault(r => r.SecurityRoleId == user.SecurityRoleId);
-            if (!me.IsAdmin && (role is null || !DealRules.IsPortalOnly(role)))
+            if (role is null || !DealRules.IsPortalOnly(role))
             {
-                throw new DomainValidationException("USER_IS_STAFF", $"{party.ContactName} already has an office login. Ask an Admin for their link.");
+                throw new DomainValidationException("USER_IS_STAFF",
+                    $"{party.ContactName} has an office login: no portal link for it. Their password link is in Admin > Users.");
             }
         }
         else

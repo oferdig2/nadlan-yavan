@@ -259,6 +259,14 @@ public partial class AnalyticsEndpointTests
         if (_f.Db is null) { return; }
 
         var s = await DealScenarioAsync();
+        // The Asset has an asking price (and its status shows prices to Admins): none of it may reach the portal.
+        await using (var c = await _f.Db.OpenAsync())
+        {
+            await c.ExecuteAsync("UPDATE asset SET ask_price = 987654.32, currency_code = 'EUR' WHERE asset_id = @id", new { id = s.AssetId });
+        }
+
+        var adminView = (await SendAsync("GET", $"/api/presentation?assetIds={s.AssetId}", cookie: s.Admin)).Body.GetRawText();
+        Assert.Contains("987654", adminView); // the price is really there for the office
         foreach (var cookie in new[] { s.BuyerCookie, s.SellerCookie, s.AttorneyCookie, s.NotaryCookie })
         {
             foreach (var path in new[] { "/api/portal/deals", $"/api/portal/deals/{s.DealId}", $"/api/portal/deals/{s.DealId}/presentation" })
@@ -301,6 +309,22 @@ public partial class AnalyticsEndpointTests
         var (status3, body3, _) = await SendAsync("POST", $"/api/deals/{s.DealId}/parties/{taken}/portal-link", new { }, cookie: s.Admin);
         Assert.Equal(400, status3);
         Assert.Equal("USER_EMAIL_EXISTS", body3.GetProperty("error").GetString());
+
+        // A Contact with an office login: no portal link, not even from an Admin - it would set that office password.
+        var staffContact = await ContactAsync("Sales person " + t, $"sales-contact-{t}@example.gr");
+        await using (var c = await _f.Db.OpenAsync())
+        {
+            await c.ExecuteAsync("UPDATE app_user SET contact_id = @staffContact WHERE email = @email", new { staffContact, email = _f.SalesEmail });
+        }
+
+        var staffParty = await AddPartyAsync(s.Admin, s.DealId, staffContact, "AGENT");
+        var (status4, body4, _) = await SendAsync("POST", $"/api/deals/{s.DealId}/parties/{staffParty}/portal-link", new { }, cookie: s.Admin);
+        Assert.Equal(400, status4);
+        Assert.Equal("USER_IS_STAFF", body4.GetProperty("error").GetString());
+        await using (var c = await _f.Db.OpenAsync())
+        {
+            await c.ExecuteAsync("UPDATE app_user SET contact_id = NULL WHERE email = @email", new { email = _f.SalesEmail });
+        }
 
         // Customers and lawyers: the portal only - and never offered as an agent to share Assets with.
         var portalOnly = await ScalarAsync<long>($"SELECT COUNT(*) FROM app_user u WHERE u.user_id = @id AND {AgentShareSql.IsAgent("u")}", new { id = s.BuyerUser });

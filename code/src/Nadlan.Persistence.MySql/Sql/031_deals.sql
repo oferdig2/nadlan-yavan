@@ -168,7 +168,7 @@ CREATE TABLE deal_asset (
   PRIMARY KEY (deal_id, asset_id),
   KEY ix_deal_asset_asset (asset_id),
   CONSTRAINT fk_deal_asset_deal FOREIGN KEY (deal_id) REFERENCES deal (deal_id) ON DELETE CASCADE,
-  CONSTRAINT fk_deal_asset_asset FOREIGN KEY (asset_id) REFERENCES asset (asset_id) ON DELETE CASCADE
+  CONSTRAINT fk_deal_asset_asset FOREIGN KEY (asset_id) REFERENCES asset (asset_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- A party = a Contact with a role on this deal. One Contact may hold several roles; a role may have several Contacts.

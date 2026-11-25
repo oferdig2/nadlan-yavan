@@ -77,7 +77,8 @@
     return "<h3 class=\"deal-group\">" + title + "</h3><ul class=\"deal-rows\">" + (rows.length ? rows.map(partyRow).join("") : "<li class=\"muted\">None yet.</li>") + "</ul>" +
       "<div class=\"deal-add\" data-add=\"" + kind + "\">" +
       (kind === "other"
-        ? "<select class=\"input\" name=\"role\" aria-label=\"Role\">" + lists.roles.filter(function (r) { return r.isActive && !r.isSystem; })
+        // Not Customer: on a deal the customers are its Buyers and Sellers (review 2026-11-25: three look-alike roles).
+        ? "<select class=\"input\" name=\"role\" aria-label=\"Role\">" + lists.roles.filter(function (r) { return r.isActive && !r.isSystem && r.code !== "CUSTOMER"; })
             .map(function (r) { return opt(r.id, r.name); }).join("") + "</select>"
         : "") +
       "<input class=\"input deal-contact\" type=\"text\" aria-label=\"Contact\">" +
