@@ -238,6 +238,9 @@ public sealed class DealService
     private static IReadOnlyList<long> KeepHiddenFromFormer(IEnumerable<DealHidden> existing, long itemId, IReadOnlyCollection<long> chosen, ISet<long> onDeal)
         => chosen.Concat(existing.Where(h => h.ItemId == itemId && !onDeal.Contains(h.ContactId)).Select(h => h.ContactId)).Distinct().ToList();
 
+    private static bool SameSet(IEnumerable<DealHidden> existing, long itemId, IReadOnlyList<long> next)
+        => existing.Where(h => h.ItemId == itemId).Select(h => h.ContactId).ToHashSet().SetEquals(next);
+
     private async Task<ISet<long>> PartyContactIdsAsync(long dealId, CancellationToken ct)
         => (await _store.ListPartiesAsync(dealId, ct)).Select(p => p.ContactId).ToHashSet();
 
@@ -252,7 +255,14 @@ public sealed class DealService
         }
 
         var ids = await PartyContactsAsync(dealId, contactIds, ct);
-        await _store.SetTaskHiddenAsync(dealTaskId, KeepHiddenFromFormer(await _store.ListTaskHiddenAsync(dealId, ct), dealTaskId, ids, await PartyContactIdsAsync(dealId, ct)), ct);
+        var existing = await _store.ListTaskHiddenAsync(dealId, ct);
+        var next = KeepHiddenFromFormer(existing, dealTaskId, ids, await PartyContactIdsAsync(dealId, ct));
+        if (SameSet(existing, dealTaskId, next))
+        {
+            return; // the task dialog saves the list every time: no change, no history line (E2E 2026-11-25)
+        }
+
+        await _store.SetTaskHiddenAsync(dealTaskId, next, ct);
         await RecordAsync(dealId, ActivityActions.DealVisibilityChanged, $"Task {task.Name}: hidden from {Parties(ids.Count)}.", new { dealTaskId, contactIds = ids }, ct);
     }
 
@@ -262,8 +272,14 @@ public sealed class DealService
         var doc = await _store.GetDocumentAsync(fileAttachmentId, ct) ?? throw new EntityNotFoundException("File", fileAttachmentId);
         await RequireManagedAsync(me, doc.DealId, ct);
         var ids = await PartyContactsAsync(doc.DealId, contactIds, ct);
-        await _store.SetDocumentHiddenAsync(fileAttachmentId,
-            KeepHiddenFromFormer(await _store.ListDocumentHiddenAsync(doc.DealId, ct), fileAttachmentId, ids, await PartyContactIdsAsync(doc.DealId, ct)), ct);
+        var existing = await _store.ListDocumentHiddenAsync(doc.DealId, ct);
+        var next = KeepHiddenFromFormer(existing, fileAttachmentId, ids, await PartyContactIdsAsync(doc.DealId, ct));
+        if (SameSet(existing, fileAttachmentId, next))
+        {
+            return; // the document dialog saves the list every time: no change, no history line
+        }
+
+        await _store.SetDocumentHiddenAsync(fileAttachmentId, next, ct);
         await RecordAsync(doc.DealId, ActivityActions.DealVisibilityChanged, $"{doc.OriginalFileName}: hidden from {Parties(ids.Count)}.", new { fileAttachmentId, contactIds = ids }, ct);
     }
 

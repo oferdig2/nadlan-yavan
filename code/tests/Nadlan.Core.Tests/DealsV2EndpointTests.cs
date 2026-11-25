@@ -64,6 +64,12 @@ public partial class AnalyticsEndpointTests
         var s = await DealScenarioAsync();
         var notary = await ContactOfPartyAsync(s, s.Notary);
         Assert.Equal(200, (await SendAsync("PUT", $"/api/deals/{s.DealId}/tasks/{s.TaskSellerNotary}/hidden", new { contactIds = new[] { notary } }, cookie: s.Admin)).Status);
+        // Saved again unchanged (the task dialog always saves the list): no second history line.
+        async Task<int> VisibilityLines() => (await SendAsync("GET", $"/api/activity?entityType=Deal&entityId={s.DealId}", cookie: s.Admin)).Body.EnumerateArray()
+            .Count(x => x.GetProperty("actionType").GetString() == "DealVisibilityChanged");
+        var lines = await VisibilityLines();
+        Assert.Equal(200, (await SendAsync("PUT", $"/api/deals/{s.DealId}/tasks/{s.TaskSellerNotary}/hidden", new { contactIds = new[] { notary } }, cookie: s.Admin)).Status);
+        Assert.Equal(lines, await VisibilityLines());
 
         var (tasks, files) = await PortalViewAsync(s.NotaryCookie, s.DealId);
         Assert.DoesNotContain(s.TaskSellerNotary, tasks);
