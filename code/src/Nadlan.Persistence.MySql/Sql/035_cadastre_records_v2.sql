@@ -54,8 +54,17 @@ ALTER TABLE cadastre_fetch
   ADD COLUMN extract_status VARCHAR(12) NULL COMMENT 'Read | NeedsOcr | NotFetched | Error (the descriptive extract); NULL = V1 record',
   ADD COLUMN property_kind VARCHAR(60) NULL COMMENT 'ΓΕΩΤΕΜΑΧΙΟ, ΟΡΙΖΟΝΤΙΟΣ ΙΔΙΟΚΤΗΣΙΑ ...',
   ADD COLUMN office_text VARCHAR(200) NULL COMMENT 'ΚΤΗΜΑΤΟΛΟΓΙΚΟ ΓΡΑΦΕΙΟ / ΑΡΜΟΔΙΟΤΗΤΑ',
-  ADD COLUMN map_sheet VARCHAR(60) NULL COMMENT 'ΦΥΛΛΟ ΧΑΡΤΟΥ of the diagram',
-  ADD COLUMN neighbour_kaeks VARCHAR(2000) NULL COMMENT 'neighbours'' KAEKs written on the diagram, space separated (when it has text)',
+  ADD COLUMN map_sheet VARCHAR(60) NULL COMMENT 'ΦΥΛΛΟ ΧΑΡΤΙΟΥ / ΧΑΡΤΟΥ of the diagram',
+  -- Fixes of 2026-11-29 (brief CodingAgent-KtimaRecordsV2-Fixes-2026-11-29.md §2.3, §3), from Alon's real extracts:
+  ADD COLUMN related_kaeks VARCHAR(2000) NULL COMMENT 'the descriptive extract''s ΠΑΡΑΠΟΜΠΕΣ (related parcels), "KAEK/v/h" space separated; the diagram''s neighbours are not in its text',
+  ADD COLUMN initial_area_sqm DECIMAL(12,2) NULL COMMENT 'ΔΙΟΡΘΩΣΕΙΣ / ΑΛΛΑΓΕΣ: the initial registration''s area (later rows: cadastre_area_change)',
+  ADD COLUMN initial_title_area_sqm DECIMAL(12,2) NULL,
+  ADD COLUMN extract_printed_date DATE NULL COMMENT 'the descriptive extract''s ΗΜΕΡΟΜΗΝΙΑ ΕΚΤΥΠΩΣΗΣ',
+  ADD COLUMN diagram_area_sqm DECIMAL(12,2) NULL COMMENT 'the diagram''s Εμβαδόν γεωτεμαχίου (on the unit the diagram was fetched with)',
+  ADD COLUMN diagram_scale VARCHAR(20) NULL COMMENT 'e.g. 1:2500 (it varies)',
+  ADD COLUMN transition_date DATE NULL COMMENT 'the diagram''s ΗΜΕΡΟΜΗΝΙΑ ΜΕΤΑΠΤΩΣΗΣ',
+  ADD COLUMN last_geometry_change_date DATE NULL COMMENT 'the diagram''s last geometric change: later than our polygon''s import = re-check the parcel (polygon-stage)',
+  ADD COLUMN diagram_printed_date DATE NULL,
   ADD CONSTRAINT ck_cadastre_fetch_status CHECK (status IN ('Found', 'NotOperating', 'NeedsOcr', 'NotRead', 'Error')),
   ADD CONSTRAINT ck_cadastre_fetch_extract CHECK (extract_status IN ('Read', 'NeedsOcr', 'NotFetched', 'Error'));
 
@@ -68,8 +77,61 @@ ALTER TABLE cadastre_act
   ADD COLUMN document_text VARCHAR(300) NULL COMMENT 'Έγγραφο, e.g. ΣΥΜΒΟΛΑΙΟΓΡΑΦΙΚΟ ΕΓΓΡΑΦΟ, 4876 - 10/7/2024',
   ADD COLUMN issuer_text VARCHAR(300) NULL COMMENT 'the notary or authority and town',
   ADD COLUMN reg_status_text VARCHAR(100) NULL COMMENT 'e.g. ΟΡΙΣΤΙΚΗ ΚΑΤΑΧΩΡΙΣΗ',
+  ADD COLUMN final_date DATE NULL COMMENT 'ΤΡΟΠΗ ΣΕ ΟΡΙΣΤΙΚΗ: the provisional registration was made final that day',
+  ADD COLUMN heading_text VARCHAR(200) NULL COMMENT 'the entry''s heading: ΜΕΤΑΒΟΛΗ : ..., ΑΙΤΗΣΗ ΑΦΟΡΑ: ..., ΑΠΟΦΑΣΗ - ...',
+  ADD COLUMN result_text VARCHAR(100) NULL COMMENT 'a decision''s Αποτέλεσμα Απόφασης, e.g. ΔΕΧΕΤΑΙ ΟΛΙΚΩΣ',
+  ADD COLUMN remarks_text VARCHAR(2000) NULL COMMENT 'the entry''s own Παρατηρήσεις (never the parcel''s)',
+  ADD COLUMN cause_text VARCHAR(200) NULL COMMENT 'Αιτία Κτήσης (cause of acquisition), e.g. ΝΟΜΟΣ',
   ADD CONSTRAINT ck_cadastre_act_source CHECK (source IN ('Summary', 'OldTitle', 'RecordTitle', 'Extract')),
-  ADD CONSTRAINT ck_cadastre_act_section CHECK (section IN ('Initial', 'Later', 'Servitude', 'Other'));
+  -- Correction: ΔΙΟΡΘΩΣΕΙΣ ΑΡΧΙΚΗΣ ΕΓΓΡΑΦΗΣ (parties Removed / Added); Procedural: ΕΓΓΡΑΠΤΕΕΣ ΔΙΑΔΙΚΑΣΤΙΚΕΣ ΠΡΑΞΕΙΣ (party Applicant).
+  ADD CONSTRAINT ck_cadastre_act_section CHECK (section IN ('Initial', 'Correction', 'Later', 'Procedural', 'Servitude', 'Other'));
+
+-- cadastre_act_party.role (no CHECK, VARCHAR(20)) now also holds Removed, Added (a correction's ΑΦΑΙΡΟΥΜΕΝΟ / ΠΡΟΣΤΙΘΕΜΕΝΟ) and
+-- Applicant (a procedural act's ΕΝΑΓΩΝ / ΑΙΤΩΝ / ΑΝΑΚΟΠΤΩΝ / ΠΡΟΣΦΕΥΓΩΝ).
+ALTER TABLE cadastre_act_party MODIFY COLUMN role VARCHAR(20) NOT NULL COMMENT 'Acquirer | Transferor | Removed | Added | Applicant | Other';
+
+-- The rows of ΔΙΟΡΘΩΣΕΙΣ / ΑΛΛΑΓΕΣ after the initial one (whose areas are on cadastre_fetch): a correction of the initial
+-- registration or a later change, with its area, registration and act.
+CREATE TABLE cadastre_area_change (
+  cadastre_area_change_id BIGINT NOT NULL AUTO_INCREMENT,
+  cadastre_fetch_id BIGINT NOT NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  kind VARCHAR(12) NOT NULL COMMENT 'Correction (ΔΙΟΡΘΩΣΕΙΣ ΑΡΧΙΚΗΣ ΕΓΓΡΑΦΗΣ) | Later (ΜΕΤΑΓΕΝΕΣΤΕΡΕΣ ΑΛΛΑΓΕΣ)',
+  area_sqm DECIMAL(12,2) NULL,
+  title_area_sqm DECIMAL(12,2) NULL,
+  reg_no VARCHAR(20) NULL,
+  reg_date DATE NULL,
+  office VARCHAR(100) NULL,
+  reg_status_text VARCHAR(100) NULL,
+  final_date DATE NULL,
+  act_text VARCHAR(200) NULL,
+  document_text VARCHAR(300) NULL,
+  remarks_text VARCHAR(1000) NULL,
+  PRIMARY KEY (cadastre_area_change_id),
+  KEY ix_cadastre_area_change_fetch (cadastre_fetch_id, sort_order),
+  CONSTRAINT fk_cadastre_area_change_fetch FOREIGN KEY (cadastre_fetch_id) REFERENCES cadastre_fetch (cadastre_fetch_id) ON DELETE CASCADE,
+  CONSTRAINT ck_cadastre_area_change_kind CHECK (kind IN ('Correction', 'Later'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- The acquisition titles an entry cites in its remarks (a correction's "ΜΕ ΤΙΤΛΟΥΣ ΚΤΗΣΗΣ ΤΟ ΥΠ. ΑΡΙΘΜ. ... ΣΕ ΤΟΜΟ ... ΚΑΙ
+-- ΑΡΙΘΜΟ ..."): the deed, its kind, the notary and town, and the old registry's office, volume and number - what the
+-- mortgage-registry archive search needs.
+CREATE TABLE cadastre_title_citation (
+  cadastre_title_citation_id BIGINT NOT NULL AUTO_INCREMENT,
+  cadastre_act_id BIGINT NOT NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  deed_no VARCHAR(30) NULL,
+  deed_date DATE NULL,
+  kind_text VARCHAR(200) NULL COMMENT 'e.g. ΣΥΜΒΟΛΑΙΟ ΠΩΛΗΣΗΣ ΑΓΡΟΤΙΚΟΥ ΑΚΙΝΗΤΟΥ',
+  notary_name VARCHAR(200) NULL,
+  notary_town VARCHAR(100) NULL,
+  registry_office VARCHAR(100) NULL COMMENT 'e.g. ΥΠΟΘΗΚΟΦΥΛΑΚΕΙΟΥ <town>',
+  volume VARCHAR(20) NULL COMMENT 'ΤΟΜΟΣ',
+  entry_number VARCHAR(20) NULL COMMENT 'ΑΡΙΘΜΟΣ (in that volume)',
+  PRIMARY KEY (cadastre_title_citation_id),
+  KEY ix_cadastre_title_citation_act (cadastre_act_id, sort_order),
+  CONSTRAINT fk_cadastre_title_citation_act FOREIGN KEY (cadastre_act_id) REFERENCES cadastre_act (cadastre_act_id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- ---- the stored documents ---------------------------------------------------------------------------------------------
 

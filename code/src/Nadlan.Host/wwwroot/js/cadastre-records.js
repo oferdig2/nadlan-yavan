@@ -102,6 +102,8 @@
   }
 
   var FROM = { OldTitle: "earlier title", RecordTitle: "title before the Cadastre", Extract: "descriptive extract" };
+  // A correction takes a holder off (Removed) and puts one on (Added); an application names its applicant.
+  var ROLE = { Acquirer: "to ", Transferor: "from ", Removed: "removed: ", Added: "added: ", Applicant: "applicant: " };
 
   function actHtml(a) {
     var reg = a.regNo ? a.regNo + "/" + a.regYear + (a.office ? " " + a.office : "") : (a.deedNo ? "no. " + a.deedNo : "");
@@ -113,9 +115,14 @@
     var parties = (a.parties || []);
     return "<li><div>" + day(a.actDate || a.regDate) + " · " + esc(typeName(a)) + (a.rightText ? " <span class=\"muted\">" + esc(a.rightText) + "</span>" : "") +
       values + from + "</div>" +
-      (reg ? "<div class=\"muted\">" + esc(reg) + (a.documentText ? " · " + esc(a.documentText) : "") + "</div>" : "") +
+      (reg ? "<div class=\"muted\">" + esc(reg) + (a.finalDate ? " · final " + day(a.finalDate) : "") + (a.documentText ? " · " + esc(a.documentText) : "") + "</div>" : "") +
+      (a.headingText || a.resultText ? "<div class=\"muted\">" + esc([a.headingText, a.resultText ? "result: " + a.resultText : ""].filter(Boolean).join(" · ")) + "</div>" : "") +
+      ((a.citations || []).length ? "<div class=\"muted\">Cited titles: " + a.citations.map(function (c) {
+        return esc([c.deedNo ? "no. " + c.deedNo : "", day(c.deedDate), c.kindText, c.notaryTown, c.volume ? "vol. " + c.volume : "", c.entryNumber ? "no. " + c.entryNumber : ""]
+          .filter(Boolean).join(" "));
+      }).join("; ") + "</div>" : "") +
       (parties.length ? "<div class=\"cad-parties\">" + parties.map(function (p) {
-        return "<div>" + (p.role === "Acquirer" ? "to " : p.role === "Transferor" ? "from " : "") + partyText(p) + "</div>";
+        return "<div>" + (ROLE[p.role] || "") + partyText(p) + "</div>";
       }).join("") + "</div>" : "") + "</li>";
   }
 
@@ -130,7 +137,10 @@
   function unitHtml(u, others, several) {
     var area = u.titleAreaSqm !== null || u.measuredAreaSqm !== null
       ? [u.titleAreaSqm !== null ? Nadlan.format.sqm(u.titleAreaSqm) + " (title)" : "",
-         u.measuredAreaSqm !== null && u.measuredAreaSqm !== undefined ? "measured " + Nadlan.format.sqm(u.measuredAreaSqm) : ""].filter(Boolean).join(", ")
+         u.measuredAreaSqm !== null && u.measuredAreaSqm !== undefined ? "measured " + Nadlan.format.sqm(u.measuredAreaSqm) : "",
+         // ΔΙΟΡΘΩΣΕΙΣ / ΑΛΛΑΓΕΣ: the initial area when a correction or a later change differs from it
+         u.initialAreaSqm !== null && u.initialAreaSqm !== undefined && u.initialAreaSqm !== u.measuredAreaSqm
+           ? "initially " + Nadlan.format.sqm(u.initialAreaSqm) : ""].filter(Boolean).join(", ")
       : "";
     var facts = [u.propertyKind ? esc(u.propertyKind) : "", u.floorText ? "floor " + esc(u.floorText) : "", area,
       u.plotShareText ? "share in the plot " + esc(u.plotShareText) : ""].filter(Boolean).join(" · ");
@@ -164,10 +174,12 @@
     var docs = [].concat.apply([], r.units.map(function (u) { return u.documents || []; }));
     // Suggestion only (owner, 2026-11-26): the parcel's OT is never changed from here.
     var ot = r.otSuggestion ? "<div class=\"cad-ot\">Cadastre says <b>OT " + esc(r.otSuggestion) + "</b> <span class=\"muted\">(a suggestion; not applied)</span></div>" : "";
-    var neighbours = r.units.map(function (u) { return u.neighbourKaeks; }).filter(Boolean)[0];
+    var related = r.units.map(function (u) { return u.relatedKaeks; }).filter(Boolean)[0];
+    var geometry = r.units.map(function (u) { return u.lastGeometryChangeDate; }).filter(Boolean)[0];
     return failed + lastSaleHtml(r) + seizuresHtml(r) + documentsHtml(docs, several) + ot +
       r.units.map(function (u) { return unitHtml(u, r.otherParcels || {}, several); }).join("") +
-      (neighbours ? "<div class=\"muted cad-neighbours\">Neighbours on the diagram: " + esc(neighbours.split(" ").join(", ")) + "</div>" : "") + footer;
+      (related ? "<div class=\"muted cad-neighbours\">Related parcels (ΠΑΡΑΠΟΜΠΕΣ): " + esc(related.split(" ").join(", ")) + "</div>" : "") +
+      (geometry ? "<div class=\"muted\">The Cadastre last changed this parcel's shape on " + day(geometry) + "</div>" : "") + footer;
   }
 
   /**

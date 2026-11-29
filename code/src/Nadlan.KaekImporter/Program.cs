@@ -92,13 +92,15 @@ public static class Program
         await using var _ = browser;
         var context = await browser.NewContextAsync(new() { ViewportSize = ViewportSize.NoViewport, Locale = "el-GR" });
 
-        // The panel asks for the connection state when it is built (also after a reload), so it is never stale.
-        await context.ExposeFunctionAsync("nadlanState", () => connection.ToPanel());
-        await context.AddInitScriptAsync(LoadScript("panel.js"));
-
         // "Inspect KAEK": the lawyer service in a tab of this same browser, with the records panel (owners & sales, Admin only).
         var records = new RecordsModule(context, client, connection, Safely, Console.Out);
         await records.RegisterAsync(LoadScript("records-panel.js"));
+
+        // The panel asks for the connection state when it is built (also after a reload), so it is never stale. It includes
+        // where GreekPlot last placed this PC: Inspect KAEK works only from Greece (owner, 2026-11-29).
+        await context.ExposeFunctionAsync("nadlanState", () => connection.ToPanel(records.LocationState()));
+        await context.AddInitScriptAsync(LoadScript("panel.js"));
+        var firstLocationCheck = records.CheckLocationAsync(); // Admins only; the panel shows the answer at its next state refresh
 
         var page = await context.NewPageAsync();
         var site = new KtimanetPage(page);
@@ -151,6 +153,7 @@ public static class Program
                 connection.NeedsConnect = false;
                 AppHost.SaveUserToken(token);
                 Console.WriteLine($"Connected to GreekPlot as {connection.UserName}; the token is saved for next time.");
+                await records.CheckLocationAsync();
                 return "";
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or PlaywrightException or IOException)
@@ -323,13 +326,15 @@ public static class Program
         public string? Offline { get; set; }
         public bool NeedsConnect { get; set; }
 
-        public object ToPanel() => new
+        /// <param name="cadastre">Where GreekPlot last placed this PC (Inspect KAEK: only from Greece); null before the first check.</param>
+        public object ToPanel(object? cadastre) => new
         {
             areas = Areas.Select(a => new { id = a.Id, name = a.Name }),
             userName = UserName,
             isAdmin = IsAdmin,
             offline = Offline,
             needsConnect = NeedsConnect,
+            cadastre,
         };
     }
 

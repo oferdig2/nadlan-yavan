@@ -240,17 +240,20 @@ public interface ICadastreTransport
 
 /// <summary>
 /// Every request of the records pipeline: the allow-list first (a refused request is never sent and never waits), then the
-/// pace, then the request, then the reply's trouble checks.
+/// location gate (owner, 2026-11-29: only from Greece - nothing is sent without GreekPlot's "allowed" less than 10 minutes old),
+/// then the pace, the gate again (the wait may have outlived the answer), then the request, then the reply's trouble checks.
 /// </summary>
-public sealed class GuardedCadastreSite(ICadastreTransport transport, IRequestPacer pacer) : ICadastreSite
+public sealed class GuardedCadastreSite(ICadastreTransport transport, IRequestPacer pacer, CadastreLocationGate location) : ICadastreSite
 {
     public async Task<SiteResponse> RequestAsync(string method, string path, string? body, bool expectPdf, CancellationToken ct)
     {
         CadastreAllowList.Check(method, path, body);
+        await location.EnsureFreshAsync(ct);
         await pacer.WaitTurnAsync(ct);
         SiteResponse response;
         try
         {
+            await location.EnsureFreshAsync(ct);
             response = await transport.SendAsync(method, path, body, expectPdf);
         }
         finally

@@ -1,7 +1,8 @@
 // Injected into gis.ktimanet.gr/gis/map by NadlanKaekImporter. Draws the control panel and the progress
 // overlay; all the work happens in the .NET tool, which calls window.NadlanPanel.* and receives
 // window.nadlanStart(areaId) / window.nadlanStop() / window.nadlanClickMode(on, areaId) / window.nadlanConnect() and
-// window.nadlanState() -> { areas: [{ id, name }], userName, isAdmin, offline (null, or why nothing will be saved), needsConnect }
+// window.nadlanState() -> { areas: [{ id, name }], userName, isAdmin, offline (null, or why nothing will be saved), needsConnect,
+// cadastre (where GreekPlot last placed this PC: { allowed, country, reason }, or null) }, window.nadlanCadastreLocation() (ask again)
 // and window.nadlanInspectKaek() (opens the lawyer service tab, Admins only; see records-panel.js) (all exposed by Playwright). The state is asked for when the panel is built, so a reload never shows stale data.
 (function () {
   "use strict";
@@ -52,7 +53,10 @@
       "#nadlan-connect button{display:block;width:100%;margin:8px 0 6px;padding:7px;border-radius:6px;border:1px solid #1d4ed8;" +
       "background:#1d4ed8;color:#fff;font-weight:600;cursor:pointer}#nadlan-connect button:disabled{opacity:.6;cursor:default}" +
       "#nadlan-user{font-weight:400;color:#64748b;font-size:12px;margin-left:6px}" +
-      "#nadlan-inspect{width:100%;padding:5px;margin:0 0 6px;border-radius:6px;border:1px solid #0f766e;background:#f0fdfa;color:#0f766e;font-weight:600;cursor:pointer}";
+      "#nadlan-inspect{width:100%;padding:5px;margin:0 0 6px;border-radius:6px;border:1px solid #0f766e;background:#f0fdfa;color:#0f766e;font-weight:600;cursor:pointer}" +
+      "#nadlan-inspect:disabled{opacity:.5;cursor:default}" +
+      "#nadlan-inspect-why{margin:-2px 0 8px;font-size:11px;color:#92400e}#nadlan-inspect-why button{border:none;background:none;color:#1d4ed8;" +
+      "text-decoration:underline;cursor:pointer;padding:0;font-size:11px}";
     document.head.appendChild(style);
 
     panel = document.createElement("div");
@@ -71,6 +75,8 @@
       "<button type=\"button\" id=\"nadlan-stop\" disabled>Stop</button></div>" +
       // Admin only: owners & sales from the Cadastre's lawyer service, in a new tab of this browser (records-panel.js).
       "<button type=\"button\" id=\"nadlan-inspect\" hidden title=\"Open the Cadastre's lawyer service in a new tab: current owners and sales of KAEKs (Admin only)\">Inspect KAEK</button>" +
+      // Only from the PC in Greece (owner, 2026-11-29): GreekPlot says where this PC is; elsewhere the button is off, with why.
+      "<div id=\"nadlan-inspect-why\" hidden><span></span> <button type=\"button\">Check again</button></div>" +
       "<div class=\"status\" id=\"nadlan-status\">Zoom in until the parcel lines show, then click Acquire polygons - or tick the box and click parcels yourself.</div>" +
       "<div class=\"counts\" id=\"nadlan-counts\"></div>" +
       "<div id=\"nadlan-log\"></div></div>";
@@ -119,7 +125,14 @@
       window.nadlanInspectKaek().then(function (error) {
         btn.disabled = false;
         if (error) { status(error); log(error, "err"); } else { status("The lawyer service is open in a new tab: sign in there, then use its GreekPlot panel."); }
+        refreshState(); // a refusal turns the button off, with the reason
       }, function (e) { btn.disabled = false; status("Could not open the lawyer service: " + e.message); });
+    };
+    document.querySelector("#nadlan-inspect-why button").onclick = function () {
+      var again = this;
+      if (typeof window.nadlanCadastreLocation !== "function") { return; }
+      again.disabled = true;
+      window.nadlanCadastreLocation().then(function () { again.disabled = false; refreshState(); }, function () { again.disabled = false; });
     };
     counts({});
     refreshState();
@@ -203,7 +216,14 @@
     document.getElementById("nadlan-connect").hidden = !needsConnect;
     document.getElementById("nadlan-area-label").hidden = !!offline || needsConnect;
     document.getElementById("nadlan-user").textContent = s.userName && !needsConnect && !offline ? "as " + s.userName : "";
-    document.getElementById("nadlan-inspect").hidden = !s.isAdmin || !!offline || needsConnect;
+    var inspect = document.getElementById("nadlan-inspect");
+    inspect.hidden = !s.isAdmin || !!offline || needsConnect;
+    // Refused (or not known to be in Greece): off, with GreekPlot's reason. Not asked yet: on - a click asks first.
+    var refused = !inspect.hidden && s.cadastre && s.cadastre.allowed === false;
+    inspect.disabled = !!refused;
+    var why = document.getElementById("nadlan-inspect-why");
+    why.hidden = !refused;
+    why.querySelector("span").textContent = refused ? "Only from the PC in Greece. " + (s.cadastre.reason || "") : "";
 
     var click = document.getElementById("nadlan-click");
     if (needsConnect && click.checked) { click.checked = false; }

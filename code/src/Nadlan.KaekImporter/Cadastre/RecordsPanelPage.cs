@@ -52,6 +52,17 @@ public sealed class RecordsPanelPage(IPage page) : IRecordsPanel
     }
 }
 
+/// <summary>GreekPlot's answer to "where is this PC" (GET api/cadastre/location), within 20 s.</summary>
+public sealed class GreekPlotLocationSource(NadlanApiClient client) : ICadastreLocationSource
+{
+    public async Task<CadastreLocationAnswer> GetAsync(CancellationToken ct)
+    {
+        using var quick = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        quick.CancelAfter(TimeSpan.FromSeconds(20));
+        return await client.GetCadastreLocationAsync(quick.Token);
+    }
+}
+
 /// <summary>GreekPlot as the records' destination.</summary>
 public sealed class GreekPlotRecordsSink(NadlanApiClient client) : IRecordsSink
 {

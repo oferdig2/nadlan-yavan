@@ -33,10 +33,14 @@ public static class CadastreCodes
     public static readonly IReadOnlySet<string> Sources = new HashSet<string> { "Summary", "OldTitle", "RecordTitle", "Extract" };
 
     /// <summary>The extract's sections: ΑΡΧΙΚΕΣ ΕΓΓΡΑΦΕΣ, ΜΕΤΑΓΕΝΕΣΤΕΡΕΣ ΕΓΓΡΑΦΕΣ, ΔΟΥΛΕΙΕΣ, anything else.</summary>
-    public static readonly IReadOnlySet<string> Sections = new HashSet<string> { "Initial", "Later", "Servitude", "Other" };
+    public static readonly IReadOnlySet<string> Sections = new HashSet<string> { "Initial", "Correction", "Later", "Procedural", "Servitude", "Other" };
+
+    /// <summary>A row of ΔΙΟΡΘΩΣΕΙΣ / ΑΛΛΑΓΕΣ after the initial one: a correction of the initial registration, or a later change.</summary>
+    public static readonly IReadOnlySet<string> AreaChangeKinds = new HashSet<string> { "Correction", "Later" };
 
     public static readonly IReadOnlySet<string> ActTypes = new HashSet<string> { "Sale", "Auction", "Seizure", "SeizureLifted", "ParentalGift", "Inheritance", "Other" };
-    public static readonly IReadOnlySet<string> Roles = new HashSet<string> { "Acquirer", "Transferor", "Other" };
+    /// <summary>Removed / Added: a correction's ΑΦΑΙΡΟΥΜΕΝΟ / ΠΡΟΣΤΙΘΕΜΕΝΟ; Applicant: a procedural act's ΑΙΤΩΝ (Fixes 2026-11-29).</summary>
+    public static readonly IReadOnlySet<string> Roles = new HashSet<string> { "Acquirer", "Transferor", "Removed", "Added", "Applicant", "Other" };
 
     public const string DescriptiveExtract = "DescriptiveExtract";
     public const string SpatialExtract = "SpatialExtract";
@@ -69,8 +73,28 @@ public sealed record CadastreUnitInput(
     public string? PropertyKind { get; init; }
     public string? OfficeText { get; init; }
     public string? MapSheet { get; init; }
-    public string? NeighbourKaeks { get; init; }
+
+    /// <summary>ΠΑΡΑΠΟΜΠΕΣ: related parcels, "990000000201/0/0 ...", space separated.</summary>
+    public string? RelatedKaeks { get; init; }
+    public decimal? InitialAreaSqm { get; init; }
+    public decimal? InitialTitleAreaSqm { get; init; }
+    public IReadOnlyList<CadastreAreaChange>? AreaChanges { get; init; }
+    public DateOnly? ExtractPrintedDate { get; init; }
+    public decimal? DiagramAreaSqm { get; init; }
+    public string? DiagramScale { get; init; }
+    public DateOnly? TransitionDate { get; init; }
+    public DateOnly? LastGeometryChangeDate { get; init; }
+    public DateOnly? DiagramPrintedDate { get; init; }
 }
+
+/// <summary>A row of the extract's ΔΙΟΡΘΩΣΕΙΣ / ΑΛΛΑΓΕΣ after the initial one (Fixes 2026-11-29 §2.3).</summary>
+/// <param name="Kind">Correction | Later.</param>
+public sealed record CadastreAreaChange(string? Kind, decimal? AreaSqm, decimal? TitleAreaSqm, string? RegNo, DateOnly? RegDate, string? Office,
+    string? RegStatusText, DateOnly? FinalDate, string? ActText, string? DocumentText, string? RemarksText);
+
+/// <summary>An acquisition title an entry cites: deed, kind, notary and town, the old registry's office, volume and number.</summary>
+public sealed record CadastreCitation(string? DeedNo, DateOnly? DeedDate, string? KindText, string? NotaryName, string? NotaryTown,
+    string? RegistryOffice, string? Volume, string? EntryNumber);
 
 /// <summary>Everything else about a person or body (owner, 2026-11-26: keep it all). Every field optional.</summary>
 public sealed record CadastrePersonDetails
@@ -110,6 +134,12 @@ public sealed record CadastreActInput(
     public string? DocumentText { get; init; }
     public string? IssuerText { get; init; }
     public string? RegStatusText { get; init; }
+    public DateOnly? FinalDate { get; init; }
+    public string? HeadingText { get; init; }
+    public string? ResultText { get; init; }
+    public string? RemarksText { get; init; }
+    public string? CauseText { get; init; }
+    public IReadOnlyList<CadastreCitation>? Citations { get; init; }
 }
 
 public sealed record CadastrePartyInput(
@@ -144,6 +174,20 @@ public sealed record CadastreAct(string Source, string? RegNo, int? RegYear, str
     public string? DocumentText { get; init; }
     public string? IssuerText { get; init; }
     public string? RegStatusText { get; init; }
+
+    /// <summary>"ΤΡΟΠΗ ΣΕ ΟΡΙΣΤΙΚΗ": the provisional registration was made final that day.</summary>
+    public DateOnly? FinalDate { get; init; }
+
+    /// <summary>The entry's heading: "ΜΕΤΑΒΟΛΗ : ...", "ΑΙΤΗΣΗ ΑΦΟΡΑ: ...", "ΑΠΟΦΑΣΗ - ...".</summary>
+    public string? HeadingText { get; init; }
+
+    /// <summary>A decision's result, e.g. ΔΕΧΕΤΑΙ ΟΛΙΚΩΣ.</summary>
+    public string? ResultText { get; init; }
+    public string? RemarksText { get; init; }
+
+    /// <summary>Αιτία Κτήσης (cause of acquisition), e.g. ΝΟΜΟΣ.</summary>
+    public string? CauseText { get; init; }
+    public IReadOnlyList<CadastreCitation> Citations { get; init; } = Array.Empty<CadastreCitation>();
 }
 
 /// <summary>A stored PDF (the card's links; the storage key never leaves the server).</summary>
@@ -164,7 +208,20 @@ public sealed record CadastreUnit(int? UnitV, int? UnitH, string Status, string?
     public string? PropertyKind { get; init; }
     public string? OfficeText { get; init; }
     public string? MapSheet { get; init; }
-    public string? NeighbourKaeks { get; init; }
+
+    /// <summary>ΠΑΡΑΠΟΜΠΕΣ (related parcels), space separated.</summary>
+    public string? RelatedKaeks { get; init; }
+    public decimal? InitialAreaSqm { get; init; }
+    public decimal? InitialTitleAreaSqm { get; init; }
+    public IReadOnlyList<CadastreAreaChange> AreaChanges { get; init; } = Array.Empty<CadastreAreaChange>();
+    public DateOnly? ExtractPrintedDate { get; init; }
+    public decimal? DiagramAreaSqm { get; init; }
+    public string? DiagramScale { get; init; }
+    public DateOnly? TransitionDate { get; init; }
+
+    /// <summary>The diagram's "last geometric change": later than our polygon's import = the parcel needs re-checking (polygon-stage, at merge).</summary>
+    public DateOnly? LastGeometryChangeDate { get; init; }
+    public DateOnly? DiagramPrintedDate { get; init; }
     public IReadOnlyList<CadastreDocumentInfo> Documents { get; init; } = Array.Empty<CadastreDocumentInfo>();
 }
 
@@ -286,7 +343,18 @@ public static partial class CadastreRules
             PropertyKind = Text(u.PropertyKind, 60, "property kind"),
             OfficeText = Text(u.OfficeText, 200, "office"),
             MapSheet = Text(u.MapSheet, 60, "map sheet"),
-            NeighbourKaeks = Neighbours(u.NeighbourKaeks),
+            RelatedKaeks = Related(u.RelatedKaeks),
+            InitialAreaSqm = Amount(u.InitialAreaSqm, "initial area"),
+            InitialTitleAreaSqm = Amount(u.InitialTitleAreaSqm, "initial title area"),
+            AreaChanges = (u.AreaChanges ?? Array.Empty<CadastreAreaChange>()).Count > MaxActs
+                ? throw Bad("CADASTRE_BAD_RECORD", "Too many area changes for one unit.")
+                : (u.AreaChanges ?? Array.Empty<CadastreAreaChange>()).Select(AreaChange).ToList(),
+            ExtractPrintedDate = Day(u.ExtractPrintedDate),
+            DiagramAreaSqm = Amount(u.DiagramAreaSqm, "diagram area"),
+            DiagramScale = Text(u.DiagramScale, 20, "scale"),
+            TransitionDate = Day(u.TransitionDate),
+            LastGeometryChangeDate = Day(u.LastGeometryChangeDate),
+            DiagramPrintedDate = Day(u.DiagramPrintedDate),
         };
     }
 
@@ -317,6 +385,14 @@ public static partial class CadastreRules
             DocumentText = Text(a.DocumentText, 300, "document"),
             IssuerText = Text(a.IssuerText, 300, "issuer"),
             RegStatusText = Text(a.RegStatusText, 100, "registration status"),
+            FinalDate = Day(a.FinalDate),
+            HeadingText = Text(a.HeadingText, 200, "heading"),
+            ResultText = Text(a.ResultText, 100, "decision result"),
+            RemarksText = Text(a.RemarksText, 2000, "remarks"),
+            CauseText = Text(a.CauseText, 200, "cause of acquisition"),
+            Citations = (a.Citations ?? Array.Empty<CadastreCitation>()).Count > MaxParties
+                ? throw Bad("CADASTRE_BAD_RECORD", "Too many cited titles for one act.")
+                : (a.Citations ?? Array.Empty<CadastreCitation>()).Select(Citation).ToList(),
         };
     }
 
@@ -355,14 +431,24 @@ public static partial class CadastreRules
         return TaxPattern().IsMatch(t) ? t : throw Bad("CADASTRE_BAD_TAX_ID", "An ΑΦΜ is 9 to 12 digits.");
     }
 
-    /// <summary>The neighbours' KAEKs as one space-separated list of 12-digit KAEKs, or 400.</summary>
-    private static string? Neighbours(string? value)
+    /// <summary>ΠΑΡΑΠΟΜΠΕΣ as one space-separated list of "KAEK" or "KAEK/v/h", or 400.</summary>
+    private static string? Related(string? value)
     {
-        var v = Text(value, 2000, "neighbours");
+        var v = Text(value, 2000, "related parcels");
         if (v is null) return null;
         var list = v.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        return list.All(KaekPattern().IsMatch) ? string.Join(' ', list.Distinct()) : throw Bad("CADASTRE_BAD_RECORD", "A neighbour's KAEK is 12 digits.");
+        return list.All(RelatedPattern().IsMatch) ? string.Join(' ', list.Distinct()) : throw Bad("CADASTRE_BAD_RECORD", "A related parcel is a KAEK (12 digits, maybe /v/h).");
     }
+
+    private static CadastreAreaChange AreaChange(CadastreAreaChange c) => new(
+        OneOf(c.Kind, CadastreCodes.AreaChangeKinds, "area change kind"), Amount(c.AreaSqm, "area"), Amount(c.TitleAreaSqm, "title area"),
+        Text(c.RegNo, 20, "registration number"), Day(c.RegDate), Text(c.Office, 100, "office"), Text(c.RegStatusText, 100, "registration status"),
+        Day(c.FinalDate), Text(c.ActText, 200, "act"), Text(c.DocumentText, 300, "document"), Text(c.RemarksText, 1000, "remarks"));
+
+    private static CadastreCitation Citation(CadastreCitation c) => new(
+        Text(c.DeedNo, 30, "cited deed number"), Day(c.DeedDate), Text(c.KindText, 200, "cited deed kind"), Text(c.NotaryName, 200, "notary"),
+        Text(c.NotaryTown, 100, "notary's town"), Text(c.RegistryOffice, 100, "registry office"), Text(c.Volume, 20, "volume"),
+        Text(c.EntryNumber, 20, "entry number"));
 
     /// <summary>"3 / 10" = 0.3, "1 / 1" = 1, "100%" = 1; anything else null.</summary>
     public static decimal? ShareDecimal(string? share)
@@ -402,6 +488,9 @@ public static partial class CadastreRules
 
     [GeneratedRegex(@"^\d{9,12}$")]
     private static partial Regex TaxPattern();
+
+    [GeneratedRegex(@"^\d{12}(?:/\d{1,5}/\d{1,5})?$")]
+    private static partial Regex RelatedPattern();
 
     [GeneratedRegex(@"^\s*(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s*$")]
     private static partial Regex Fraction();

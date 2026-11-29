@@ -64,17 +64,38 @@ public sealed class MySqlCadastreStore : ICadastreStore
             var fetchId = await conn.ExecuteScalarAsync<long>(new CommandDefinition("""
                 INSERT INTO cadastre_fetch (parcel_id, kaek, unit_v, unit_h, status, fetched_utc, fetched_by_user_id, error,
                                             floor_text, title_area_sqm, title_number, plot_share_text, address,
-                                            measured_area_sqm, remarks_text, ot_text, extract_status, property_kind, office_text, map_sheet, neighbour_kaeks)
+                                            measured_area_sqm, remarks_text, ot_text, extract_status, property_kind, office_text, map_sheet, related_kaeks,
+                                            initial_area_sqm, initial_title_area_sqm, extract_printed_date, diagram_area_sqm, diagram_scale,
+                                            transition_date, last_geometry_change_date, diagram_printed_date)
                 VALUES (@parcelId, @kaek, @UnitV, @UnitH, @Status, @at, @userId, @Error,
                         @FloorText, @TitleAreaSqm, @TitleNumber, @PlotShareText, @Address,
-                        @MeasuredAreaSqm, @RemarksText, @OtText, @ExtractStatus, @PropertyKind, @OfficeText, @MapSheet, @NeighbourKaeks);
+                        @MeasuredAreaSqm, @RemarksText, @OtText, @ExtractStatus, @PropertyKind, @OfficeText, @MapSheet, @RelatedKaeks,
+                        @InitialAreaSqm, @InitialTitleAreaSqm, @extractPrinted, @DiagramAreaSqm, @DiagramScale,
+                        @transition, @lastGeometryChange, @diagramPrinted);
                 SELECT LAST_INSERT_ID();
                 """, new
                 {
                     parcelId, kaek, u.UnitV, u.UnitH, u.Status, at, userId, u.Error, u.FloorText, u.TitleAreaSqm, u.TitleNumber, u.PlotShareText, u.Address,
-                    u.MeasuredAreaSqm, u.RemarksText, u.OtText, u.ExtractStatus, u.PropertyKind, u.OfficeText, u.MapSheet, u.NeighbourKaeks,
+                    u.MeasuredAreaSqm, u.RemarksText, u.OtText, u.ExtractStatus, u.PropertyKind, u.OfficeText, u.MapSheet, u.RelatedKaeks,
+                    u.InitialAreaSqm, u.InitialTitleAreaSqm, extractPrinted = Dt(u.ExtractPrintedDate), u.DiagramAreaSqm, u.DiagramScale,
+                    transition = Dt(u.TransitionDate), lastGeometryChange = Dt(u.LastGeometryChangeDate), diagramPrinted = Dt(u.DiagramPrintedDate),
                 }, tx, cancellationToken: ct));
             saved.Add(new CadastreSavedUnit(u.UnitV, u.UnitH, fetchId));
+
+            for (var i = 0; i < u.AreaChanges.Count; i++)
+            {
+                var c = u.AreaChanges[i];
+                await conn.ExecuteAsync(new CommandDefinition("""
+                    INSERT INTO cadastre_area_change (cadastre_fetch_id, sort_order, kind, area_sqm, title_area_sqm, reg_no, reg_date, office,
+                                                      reg_status_text, final_date, act_text, document_text, remarks_text)
+                    VALUES (@fetchId, @i, @Kind, @AreaSqm, @TitleAreaSqm, @RegNo, @regDate, @Office, @RegStatusText, @finalDate, @ActText,
+                            @DocumentText, @RemarksText)
+                    """, new
+                    {
+                        fetchId, i, c.Kind, c.AreaSqm, c.TitleAreaSqm, c.RegNo, regDate = Dt(c.RegDate), c.Office, c.RegStatusText,
+                        finalDate = Dt(c.FinalDate), c.ActText, c.DocumentText, c.RemarksText,
+                    }, tx, cancellationToken: ct));
+            }
 
             for (var i = 0; i < u.Owners.Count; i++)
             {
@@ -93,17 +114,31 @@ public sealed class MySqlCadastreStore : ICadastreStore
                 var actId = await conn.ExecuteScalarAsync<long>(new CommandDefinition("""
                     INSERT INTO cadastre_act (cadastre_fetch_id, sort_order, source, reg_no, reg_year, office, act_type_code, act_type_text,
                                               act_date, deed_no, transaction_value, objective_value, covers_units,
-                                              reg_date, section, right_text, document_text, issuer_text, reg_status_text)
+                                              reg_date, section, right_text, document_text, issuer_text, reg_status_text,
+                                              final_date, heading_text, result_text, remarks_text, cause_text)
                     VALUES (@fetchId, @i, @Source, @RegNo, @RegYear, @Office, @ActTypeCode, @ActTypeText,
                             @date, @DeedNo, @TransactionValue, @ObjectiveValue, @CoversUnits,
-                            @regDate, @Section, @RightText, @DocumentText, @IssuerText, @RegStatusText);
+                            @regDate, @Section, @RightText, @DocumentText, @IssuerText, @RegStatusText,
+                            @finalDate, @HeadingText, @ResultText, @RemarksText, @CauseText);
                     SELECT LAST_INSERT_ID();
                     """, new
                     {
                         fetchId, i, a.Source, a.RegNo, a.RegYear, a.Office, a.ActTypeCode, a.ActTypeText,
                         date = Dt(a.ActDate), a.DeedNo, a.TransactionValue, a.ObjectiveValue, a.CoversUnits,
                         regDate = Dt(a.RegDate), a.Section, a.RightText, a.DocumentText, a.IssuerText, a.RegStatusText,
+                        finalDate = Dt(a.FinalDate), a.HeadingText, a.ResultText, a.RemarksText, a.CauseText,
                     }, tx, cancellationToken: ct));
+
+                for (var j = 0; j < a.Citations.Count; j++)
+                {
+                    var t = a.Citations[j];
+                    await conn.ExecuteAsync(new CommandDefinition("""
+                        INSERT INTO cadastre_title_citation (cadastre_act_id, sort_order, deed_no, deed_date, kind_text, notary_name, notary_town,
+                                                             registry_office, volume, entry_number)
+                        VALUES (@actId, @j, @DeedNo, @deedDate, @KindText, @NotaryName, @NotaryTown, @RegistryOffice, @Volume, @EntryNumber)
+                        """, new { actId, j, t.DeedNo, deedDate = Dt(t.DeedDate), t.KindText, t.NotaryName, t.NotaryTown, t.RegistryOffice, t.Volume, t.EntryNumber },
+                        tx, cancellationToken: ct));
+                }
 
                 for (var j = 0; j < a.Parties.Count; j++)
                 {
@@ -133,7 +168,9 @@ public sealed class MySqlCadastreStore : ICadastreStore
         var fetches = (await conn.QueryAsync<FetchRow>(new CommandDefinition("""
             SELECT f.cadastre_fetch_id, f.unit_v, f.unit_h, f.status, f.error, f.floor_text, f.title_area_sqm, f.title_number,
                    f.plot_share_text, f.address, u.display_name AS fetched_by,
-                   f.measured_area_sqm, f.remarks_text, f.ot_text, f.extract_status, f.property_kind, f.office_text, f.map_sheet, f.neighbour_kaeks
+                   f.measured_area_sqm, f.remarks_text, f.ot_text, f.extract_status, f.property_kind, f.office_text, f.map_sheet, f.related_kaeks,
+                   f.initial_area_sqm, f.initial_title_area_sqm, f.extract_printed_date, f.diagram_area_sqm, f.diagram_scale, f.transition_date,
+                   f.last_geometry_change_date, f.diagram_printed_date
             FROM cadastre_fetch f LEFT JOIN app_user u ON u.user_id = f.fetched_by_user_id
             WHERE f.kaek = @kaek AND f.fetched_utc = @at
             ORDER BY f.unit_v IS NULL, f.unit_v, f.unit_h
@@ -145,7 +182,8 @@ public sealed class MySqlCadastreStore : ICadastreStore
             """, new { ids }, cancellationToken: ct))).ToLookup(o => o.CadastreFetchId);
         var acts = (await conn.QueryAsync<ActRow>(new CommandDefinition("""
             SELECT cadastre_act_id, cadastre_fetch_id, source, reg_no, reg_year, office, act_type_code, act_type_text, act_date, deed_no,
-                   transaction_value, objective_value, covers_units, reg_date, section, right_text, document_text, issuer_text, reg_status_text
+                   transaction_value, objective_value, covers_units, reg_date, section, right_text, document_text, issuer_text, reg_status_text,
+                   final_date, heading_text, result_text, remarks_text, cause_text
             FROM cadastre_act WHERE cadastre_fetch_id IN @ids ORDER BY cadastre_fetch_id, sort_order
             """, new { ids }, cancellationToken: ct))).ToList();
         var actIds = acts.Select(a => a.CadastreActId).ToArray();
@@ -156,6 +194,16 @@ public sealed class MySqlCadastreStore : ICadastreStore
                        {PersonColumns}
                 FROM cadastre_act_party WHERE cadastre_act_id IN @actIds ORDER BY cadastre_act_id, sort_order
                 """, new { actIds }, cancellationToken: ct))).ToLookup(p => p.CadastreActId);
+        var citations = actIds.Length == 0
+            ? Enumerable.Empty<CitationRow>().ToLookup(c => c.CadastreActId)
+            : (await conn.QueryAsync<CitationRow>(new CommandDefinition("""
+                SELECT cadastre_act_id, deed_no, deed_date, kind_text, notary_name, notary_town, registry_office, volume, entry_number
+                FROM cadastre_title_citation WHERE cadastre_act_id IN @actIds ORDER BY cadastre_act_id, sort_order
+                """, new { actIds }, cancellationToken: ct))).ToLookup(c => c.CadastreActId);
+        var areaChanges = (await conn.QueryAsync<AreaChangeRow>(new CommandDefinition("""
+            SELECT cadastre_fetch_id, kind, area_sqm, title_area_sqm, reg_no, reg_date, office, reg_status_text, final_date, act_text, document_text, remarks_text
+            FROM cadastre_area_change WHERE cadastre_fetch_id IN @ids ORDER BY cadastre_fetch_id, sort_order
+            """, new { ids }, cancellationToken: ct))).ToLookup(c => c.CadastreFetchId);
         var documents = (await conn.QueryAsync<DocumentRow>(new CommandDefinition("""
             SELECT cadastre_document_id, cadastre_fetch_id, unit_v, unit_h, kind, reg_no, reg_year, file_name, size_bytes, fetched_utc, text_readable
             FROM cadastre_document WHERE cadastre_fetch_id IN @ids ORDER BY cadastre_document_id
@@ -172,11 +220,19 @@ public sealed class MySqlCadastreStore : ICadastreStore
                     p.PartyKind, p.TaxId, p.EntityTypeText, p.Address) { Details = p.Details() }).ToList())
             {
                 RegDate = Do(a.RegDate), Section = a.Section, RightText = a.RightText, DocumentText = a.DocumentText, IssuerText = a.IssuerText,
-                RegStatusText = a.RegStatusText,
+                RegStatusText = a.RegStatusText, FinalDate = Do(a.FinalDate), HeadingText = a.HeadingText, ResultText = a.ResultText,
+                RemarksText = a.RemarksText, CauseText = a.CauseText,
+                Citations = citations[a.CadastreActId].Select(c => new CadastreCitation(c.DeedNo, Do(c.DeedDate), c.KindText, c.NotaryName, c.NotaryTown,
+                    c.RegistryOffice, c.Volume, c.EntryNumber)).ToList(),
             }).ToList())
         {
             MeasuredAreaSqm = f.MeasuredAreaSqm, RemarksText = f.RemarksText, OtText = f.OtText, ExtractStatus = f.ExtractStatus,
-            PropertyKind = f.PropertyKind, OfficeText = f.OfficeText, MapSheet = f.MapSheet, NeighbourKaeks = f.NeighbourKaeks,
+            PropertyKind = f.PropertyKind, OfficeText = f.OfficeText, MapSheet = f.MapSheet, RelatedKaeks = f.RelatedKaeks,
+            InitialAreaSqm = f.InitialAreaSqm, InitialTitleAreaSqm = f.InitialTitleAreaSqm, ExtractPrintedDate = Do(f.ExtractPrintedDate),
+            DiagramAreaSqm = f.DiagramAreaSqm, DiagramScale = f.DiagramScale, TransitionDate = Do(f.TransitionDate),
+            LastGeometryChangeDate = Do(f.LastGeometryChangeDate), DiagramPrintedDate = Do(f.DiagramPrintedDate),
+            AreaChanges = areaChanges[f.CadastreFetchId].Select(c => new CadastreAreaChange(c.Kind, c.AreaSqm, c.TitleAreaSqm, c.RegNo, Do(c.RegDate), c.Office,
+                c.RegStatusText, Do(c.FinalDate), c.ActText, c.DocumentText, c.RemarksText)).ToList(),
             Documents = documents[f.CadastreFetchId].Select(d => new CadastreDocumentInfo(d.CadastreDocumentId, d.UnitV, d.UnitH, d.Kind, d.RegNo,
                 d.RegYear, d.FileName, d.SizeBytes, DateTime.SpecifyKind(d.FetchedUtc, DateTimeKind.Utc), d.TextReadable)).ToList(),
         }).ToList();
@@ -333,7 +389,14 @@ public sealed class MySqlCadastreStore : ICadastreStore
     private sealed record FetchRow(long CadastreFetchId, int? UnitV, int? UnitH, string Status, string? Error, string? FloorText,
         decimal? TitleAreaSqm, string? TitleNumber, string? PlotShareText, string? Address, string? FetchedBy,
         decimal? MeasuredAreaSqm, string? RemarksText, string? OtText, string? ExtractStatus, string? PropertyKind, string? OfficeText,
-        string? MapSheet, string? NeighbourKaeks);
+        string? MapSheet, string? RelatedKaeks, decimal? InitialAreaSqm, decimal? InitialTitleAreaSqm, DateTime? ExtractPrintedDate,
+        decimal? DiagramAreaSqm, string? DiagramScale, DateTime? TransitionDate, DateTime? LastGeometryChangeDate, DateTime? DiagramPrintedDate);
+
+    private sealed record AreaChangeRow(long CadastreFetchId, string Kind, decimal? AreaSqm, decimal? TitleAreaSqm, string? RegNo, DateTime? RegDate,
+        string? Office, string? RegStatusText, DateTime? FinalDate, string? ActText, string? DocumentText, string? RemarksText);
+
+    private sealed record CitationRow(long CadastreActId, string? DeedNo, DateTime? DeedDate, string? KindText, string? NotaryName, string? NotaryTown,
+        string? RegistryOffice, string? Volume, string? EntryNumber);
 
     /// <summary>The person columns, read back.</summary>
     private abstract record PersonRow
@@ -370,7 +433,8 @@ public sealed class MySqlCadastreStore : ICadastreStore
 
     private sealed record ActRow(long CadastreActId, long CadastreFetchId, string Source, string? RegNo, int? RegYear, string? Office,
         string ActTypeCode, string? ActTypeText, DateTime? ActDate, string? DeedNo, decimal? TransactionValue, decimal? ObjectiveValue, string? CoversUnits,
-        DateTime? RegDate, string? Section, string? RightText, string? DocumentText, string? IssuerText, string? RegStatusText);
+        DateTime? RegDate, string? Section, string? RightText, string? DocumentText, string? IssuerText, string? RegStatusText,
+        DateTime? FinalDate, string? HeadingText, string? ResultText, string? RemarksText, string? CauseText);
 
     private sealed record PartyRow : PersonRow
     {

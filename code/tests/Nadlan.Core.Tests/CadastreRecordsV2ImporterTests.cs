@@ -53,109 +53,297 @@ public class CadastreRecordsV2ImporterTests
         return texts.Select(t => new PdfTextLine(1, y -= 16, 40, t)).ToList();
     }
 
-    /// <summary>A plot's descriptive extract: an initial registration, the auction 5413/2024 of bare ownership, a usufruct.</summary>
-    private static readonly string[] PlotExtract =
+    /// <summary>
+    /// An extract laid out the way the Cadastre prints it (positions as in Alon's real files, brief Fixes §2.1; every value made
+    /// up): each page starts with the header (the office, "ΚΑΕΚ" with the code under it) and ends with the footer; a registration's
+    /// number, date and office sit in a left column under "Αριθμός &amp; Ημ/νία Καταχώρισης", everything else to the right.
+    /// </summary>
+    private sealed class Printed(string? kaek)
     {
-        "ΕΛΛΗΝΙΚΗ ΔΗΜΟΚΡΑΤΙΑ",
-        "ΥΠΟΥΡΓΕΙΟ ΨΗΦΙΑΚΗΣ ΔΙΑΚΥΒΕΡΝΗΣΗΣ",
-        "ΕΛΛΗΝΙΚΟ ΚΤΗΜΑΤΟΛΟΓΙΟ",
-        "ΚΤΗΜΑΤΟΛΟΓΙΚΟ ΓΡΑΦΕΙΟ ΔΟΚΙΜΩΝ",
-        "ΚΑΕΚ 99 000 00 00 001 / 0 / 0",
-        "ΑΠΟΣΠΑΣΜΑ ΠΕΡΙΓΡΑΦΙΚΗΣ ΒΑΣΗΣ",
-        "Το παρόν αποτελεί ενημερωτικό υλικό και δεν έχει αποδεικτική ισχύ.",
-        "ΕΝΗΜΕΡΩΤΙΚΟ ΥΛΙΚΟ",
-        "ΓΕΩΤΕΜΑΧΙΟ",
-        "ΕΜΒΑΔΟΝ ΤΙΤΛΟΥ 1.200,50",
-        "ΕΜΒΑΔΟΝ 1.198,20",
-        "ΔΙΕΥΘΥΝΣΗ ΟΔΟΣ ΔΟΚΙΜΗΣ 12",
-        "ΘΕΣΗ ΚΑΤΩ ΔΟΚΙΜΑΣΤΙΚΗ ΘΕΣΗ",
-        "ΤΚ 10000",
-        "ΔΗΜΟΣ/ΚΟΙΝΟΤΗΤΑ ΔΟΚΙΜΩΝ",
-        "ΠΑΡΑΤΗΡΗΣΕΙΣ Ο.Τ. 18",
-        "ΑΡΜΟΔΙΟΤΗΤΑ ΚΓ ΔΟΚΙΜΩΝ ΑΠΟ 01/01/2020",
-        "ΑΝΑΜΟΡΦΩΣΕΙΣ / ΑΛΛΑΓΕΣ",
-        "ΕΜΒΑΔΟΝ 1.200,00",
-        "ΑΡΧΙΚΕΣ ΕΓΓΡΑΦΕΣ",
-        "ΚΥΡΙΟΤΗΤΑ",
-        "ΠΛΗΡΗΣ",
-        "Αριθμός & Ημ/νία Καταχώρισης 10 01/02/2010 ΚΓ ΔΟΚΙΜΩΝ ΟΡΙΣΤΙΚΗ ΚΑΤΑΧΩΡΙΣΗ",
-        "Πράξη/εις ΑΡΧΙΚΗ ΕΓΓΡΑΦΗ",
-        "ΚΥΡΙΟΣ (ΠΟΣΟΣΤΟ: 100/100)",
-        "Ονοματεπώνυμο Φυσικού Προσώπου ΠΑΛΑΙΟΠΟΥΛΟΣ ΑΝΔΡΕΑΣ",
-        "Α.Φ.Μ. 100000005",
-        "ΜΕΤΑΓΕΝΕΣΤΕΡΕΣ ΕΓΓΡΑΦΕΣ",
-        "ΚΥΡΙΟΤΗΤΑ",
-        "ΨΙΛΗ",
-        "Αριθμός & Ημ/νία Καταχώρισης 5.413 18/07/2024 ΚΓ ΔΟΚΙΜΩΝ ΟΡΙΣΤΙΚΗ ΚΑΤΑΧΩΡΙΣΗ",
-        "Πράξη/εις ΠΩΛΗΣΗ ΔΙΑ ΠΛΕΙΣΤΗΡΙΑΣΜΟΥ",
-        "Έγγραφο ΣΥΜΒΟΛΑΙΟΓΡΑΦΙΚΟ ΕΓΓΡΑΦΟ, 4876 - 10/7/2024",
-        "ΔΟΚΙΜΑΣΤΗΣ ΣΥΜΒΟΛΑΙΟΓΡΑΦΟΣ, ΔΟΚΙΜΙ",
-        "ΠΡΟΗΝ ΚΥΡΙΟΣ (ΠΟΣΟΣΤΟ: 100/100)",
-        "Ονοματεπώνυμο Φυσικού Προσώπου ΠΑΛΑΙΟΠΟΥΛΟΣ ΑΝΔΡΕΑΣ",
-        "Ονοματεπώνυμο Πατέρα ΠΑΛΑΙΟΠΟΥΛΟΣ ΓΕΩΡΓΙΟΣ",
-        "Α.Φ.Μ. 100000005",
-        "ΝΕΟΣ ΚΥΡΙΟΣ (ΠΟΣΟΣΤΟ: 100/100)",
-        "Ονοματεπώνυμο Φυσικού Προσώπου ΑΓΟΡΑΣΤΟΠΟΥΛΟΥ ΕΛΕΝΗ",
-        "Ονοματεπώνυμο Πατέρα ΑΓΟΡΑΣΤΟΠΟΥΛΟΣ ΝΙΚΟΛΑΟΣ",
-        "Ονοματεπώνυμο Μητέρας ΔΟΚΙΜΗ ΜΑΡΙΑ",
-        "Ημερομηνία & Τόπος Γέννησης 01/01/1970 ΑΘΗΝΑ",
-        "Α.Φ.Μ. " + PersonTax,
-        "Διεύθυνση ΟΔΟΣ ΔΟΚΙΜΗΣ 5, 10000 ΑΘΗΝΑ",
-        "Α.Δ.Τ. ΧΧ000000 02/03/2001 Τ.Α. ΔΟΚΙΜΩΝ",
-        "ΔΟΥΛΕΙΕΣ",
-        "ΕΠΙΚΑΡΠΙΑ",
-        "Αριθμός & Ημ/νία Καταχώρισης 5.414 18/07/2024 ΚΓ ΔΟΚΙΜΩΝ ΟΡΙΣΤΙΚΗ ΚΑΤΑΧΩΡΙΣΗ",
-        "Πράξη/εις ΣΥΣΤΑΣΗ ΕΠΙΚΑΡΠΙΑΣ",
-        "ΔΙΚΑΙΟΥΧΟΣ (ΠΟΣΟΣΤΟ: 100/100)",
-        "Ονοματεπώνυμο Φυσικού Προσώπου ΔΟΚΙΜΟΠΟΥΛΟΣ ΠΕΤΡΟΣ",
-        "Α.Φ.Μ. 100000006",
-    };
+        public readonly List<PdfTextLine> Segments = new();
+        private int _page;
+        private double _y;
 
-    /// <summary>A flat's extract: the areas as a table row, the OT only in a change, a company as the new owner.</summary>
-    private static string[] FlatExtract(int h) => new[]
-    {
-        "ΚΑΕΚ 99 000 00 00 001 / 0 / " + h,
-        "ΑΠΟΣΠΑΣΜΑ ΠΕΡΙΓΡΑΦΙΚΗΣ ΒΑΣΗΣ",
-        "ΟΡΙΖΟΝΤΙΟΣ ΙΔΙΟΚΤΗΣΙΑ",
-        "ΕΜΒΑΔΟΝ ΤΙΤΛΟΥ ΕΜΒΑΔΟΝ",
-        "85,20 84,90",
-        "ΟΡΟΦΟΣ 1",
-        "ΠΑΡΑΤΗΡΗΣΕΙΣ ΔΙΑΜΕΡΙΣΜΑ Α1",
-        "ΑΝΑΜΟΡΦΩΣΕΙΣ / ΑΛΛΑΓΕΣ",
-        "ΠΑΡΑΤΗΡΗΣΕΙΣ Ο.Τ. 18Α",
-        "ΜΕΤΑΓΕΝΕΣΤΕΡΕΣ ΕΓΓΡΑΦΕΣ",
-        "ΚΥΡΙΟΤΗΤΑ",
-        "ΠΛΗΡΗΣ",
-        "Αριθμός & Ημ/νία Καταχώρισης 31 02/04/2024 ΚΓ ΔΟΚΙΜΩΝ",
-        "Πράξη/εις ΑΓΟΡΑΠΩΛΗΣΙΑ",
-        "Έγγραφο ΣΥΜΒΟΛΑΙΟΓΡΑΦΙΚΟ ΕΓΓΡΑΦΟ, 4321 - 28/3/2024",
-        "ΠΡΟΗΝ ΚΥΡΙΟΣ (ΠΟΣΟΣΤΟ: 100/100)",
-        "Ονοματεπώνυμο Φυσικού Προσώπου ΠΩΛΗΤΟΠΟΥΛΟΣ ΓΕΩΡΓΙΟΣ",
-        "ΝΕΟΣ ΚΥΡΙΟΣ (ΠΟΣΟΣΤΟ: 100/100)",
-        "Επωνυμία ΔΟΚΙΜΑΣΤΙΚΗ ΑΝΩΝΥΜΗ ΕΤΑΙΡΕΙΑ",
-        "Έδρα ΑΘΗΝΑ",
-        "Α.Φ.Μ. " + CompanyTax,
-    };
+        public Printed Page()
+        {
+            _page++;
+            _y = 803;
+            if (kaek is not null)
+            {
+                At(24, "ΕΛΛΗΝΙΚΗ ΔΗΜΟΚΡΑΤΙΑ");
+                _y = 767;
+                At(24, "ΚΤΗΜΑΤΟΛΟΓΙΚΟ ΓΡΑΦΕΙΟ ΔΟΚΙΜΩΝ").At(372, "ΚΑΕΚ");
+                _y = 749.8;
+                At(372, kaek);
+            }
 
-    private static readonly string[] Diagram =
-    {
-        "ΚΤΗΜΑΤΟΛΟΓΙΚΟ ΓΡΑΦΕΙΟ ΔΟΚΙΜΩΝ",
-        "ΑΠΟΣΠΑΣΜΑ ΧΩΡΙΚΗΣ ΒΑΣΗΣ",
-        "ΝΟΜΟΣ: ΔΟΚΙΜΩΝ ΟΤΑ: ΔΗΜΟΣ ΔΟΚΙΜΩΝ",
-        "ΦΥΛΛΟ ΧΑΡΤΟΥ: 6411/7 ΚΑΕΚ: " + Kaek,
-        "ΚΛΙΜΑΚΑ 1:1000",
-        "990000000002",
-        "99 000 00 00 003",
-        "ΟΔΟΣ 38",
-        Kaek,
-    };
+            _y = 732;
+            return this;
+        }
 
-    /// <summary>The summary of 5413/2024 (V1's layout, brief V1 §2.5): the auction with its price.</summary>
+        /// <summary>A new line, 12 pt under the last.</summary>
+        public Printed Line(double x, string text, double dy = 0)
+        {
+            _y -= 12;
+            return At(x, text, dy);
+        }
+
+        /// <summary>Another segment on the current line, <paramref name="dy"/> pt off its baseline (the PDFs' columns don't align exactly).</summary>
+        public Printed At(double x, string text, double dy = 0)
+        {
+            Segments.Add(new PdfTextLine(_page, Math.Round(_y + dy, 1), x, text));
+            return this;
+        }
+
+        public Printed Footer(int pages)
+        {
+            Segments.Add(new PdfTextLine(_page, 36.5, 22.5, $"Σελίδα {_page} / {pages}"));
+            Segments.Add(new PdfTextLine(_page, 33.7, 387.2, "ΗΜΕΡΟΜΗΝΙΑ ΕΚΤΥΠΩΣΗΣ: 15/11/2026"));
+            return this;
+        }
+    }
+
+    /// <summary>
+    /// A plot's extract in the layout of the other extract the briefs describe (brief V2 §1.2, Fixes §2.2): the OT in the parcel's remarks, ΑΝΑΜΟΡΦΩΣΕΙΣ /
+    /// ΑΛΛΑΓΕΣ, an initial owner, the auction 9101/2024 of bare ownership, a usufruct. Labels written with the spaces some text
+    /// layers insert ("Α . Φ . Μ .:", "Ημ / νία", "τ . μ .").
+    /// </summary>
+    private static List<PdfTextLine> PlotExtract() => new Printed("99 000 00 00 001 / 0 / 0")
+        .Page()
+        .Line(207, "ΑΠΟΣΠΑΣΜΑ ΠΕΡΙΓΡΑΦΙΚΗΣ ΒΑΣΗΣ")
+        .Line(20, "Το παρόν αποτελεί ενημερωτικό υλικό και δεν έχει αποδεικτική ισχύ.")
+        .Line(150, "ΕΝΗΜΕΡΩΤΙΚΟ ΥΛΙΚΟ")
+        .Line(247, "ΓΕΩΤΕΜΑΧΙΟ")
+        .Line(24, "ΕΜΒΑΔΟΝ ΤΙΤΛΟΥ :").At(150, "1.200,50 τ . μ .").At(336, "ΕΜΒΑΔΟΝ :").At(480, "1.198,20 τ . μ .")
+        .Line(24, "ΔΙΕΥΘΥΝΣΗ").At(239.8, "ΘΕΣΗ").At(348.6, "TK").At(423.6, "ΔΗΜΟΣ / ΚΟΙΝΟΤΗΤΑ")
+        .Line(24, "ΟΔΟΣ ΔΟΚΙΜΗΣ 12").At(240, "ΚΑΤΩ ΔΟΚΙΜΑΣΤΙΚΗ ΘΕΣΗ", -0.3).At(348, "10000").At(426, "ΔΟΚΙΜΩΝ")
+        .Line(22.2, "ΠΑΡΑΤΗΡΗΣΕΙΣ :").At(100, "Ο.Τ. 18")
+        .Line(24, "ΑΡΜΟΔΙΟΤΗΤΑ")
+        .Line(24, "ΑΡΜΟΔΙΟΤΗΤΑ ΚΓ ΔΟΚΙΜΩΝ ΑΠΟ: 01/01/2020")
+        .Line(264, "ΑΝΑΜΟΡΦΩΣΕΙΣ / ΑΛΛΑΓΕΣ")
+        .Line(28.5, "ΑΡΧΙΚΗ ΕΓΓΡΑΦΗ")
+        .Line(28.5, "ΕΜΒΑΔΟΝ ΤΙΤΛΟΥ :").At(385, "ΕΜΒΑΔΟΝ :").At(499, "1.200,00 τ . μ .")
+        .Line(28.5, "ΜΕΤΑΓΕΝΕΣΤΕΡΕΣ ΑΛΛΑΓΕΣ")
+        .Line(28.5, "ΕΜΒΑΔΟΝ ΤΙΤΛΟΥ :").At(385, "ΕΜΒΑΔΟΝ :").At(499, "1.198,20 τ . μ .")
+        .Line(274.5, "ΑΠΟΦΑΣΗ ΠΡΟΪΣΤΑΜΕΝΟΥ ΚΤΗΜΑΤΟΛΟΓΙΚΟΥ ΓΡΑΦΕΙΟΥ, 12 - 5/5/2015").At(140.5, "ΟΡΙΣΤΙΚΗ ΚΑΤΑΧΩΡΙΣΗ", -2.3)
+            .At(26.5, "Αριθμός & Ημ / νία Καταχώρισης", -2.5)
+        .Line(274.5, "ΠΡΟΪΣΤΑΜΕΝΟΣ ΚΓ ΔΟΚΙΜΩΝ").At(58.1, "40-5/5/2015", -2.9)
+        .Line(54.5, "ΚΓ ΔΟΚΙΜΩΝ")
+        .Line(142.2, "Πράξη / εις :").At(191, "ΑΠΟΦΑΣΗ ΠΡΟΪΣΤΑΜΕΝΟΥ ΚΓ")
+        .Line(142.5, "ΠΑΡΑΤΗΡΗΣΕΙΣ :").At(232.5, "Ο.Τ. 18")
+        .Line(236, "ΑΡΧΙΚΕΣ ΕΓΓΡΑΦΕΣ")
+        .Line(26, "Οι αρχικές εγγραφές (κείμενο δοκιμής) καθίστανται οριστικές μετά την προθεσμία.")
+        .Line(24.8, "ΗΜΕΡΟΜΗΝΙΑ ΔΗΜΟΣΙΕΥΣΗΣ : 01/02/2010")
+        .Footer(3)
+        .Page()
+        .Line(253, "ΚΥΡΙΟΤΗΤΑ")
+        .Line(23.8, "ΠΛΗΡΗΣ")
+        .Line(258.7, "ΚΥΡΙΟΣ").At(490, "(ΠΟΣΟΣΤΟ:100/100 )")
+        .Line(26.2, "Ονοματεπώνυμο Φυσικού Προσώπου :").At(167, "ΠΑΛΑΙΟΠΟΥΛΟΣ ΑΝΔΡΕΑΣ")
+        .Line(26.2, "Ημερομηνία & Τόπος Γέννησης :").At(454, "Α . Φ . Μ .: 100000005")
+        .Line(24, "Αιτία / - ες Κτήσης :").At(90, "ΑΝΑΔΑΣΜΟΣ")
+        .Line(203, "ΜΕΤΑΓΕΝΕΣΤΕΡΕΣ ΕΓΓΡΑΦΕΣ")
+        .Line(266, "ΚΥΡΙΟΤΗΤΑ")
+        .Line(149, "ΨΙΛΗ")
+        .Line(36.9, "Αριθμός & Ημ / νία Καταχώρισης").At(147.5, "ΟΡΙΣΤΙΚΗ ΚΑΤΑΧΩΡΙΣΗ", -2.2)
+        .Line(49, "9.101").At(96.3, "18/07/2024")
+        .Line(56.8, "ΚΓ ΔΟΚΙΜΩΝ")
+        .Line(148.2, "Πράξη / εις :").At(200, "ΠΩΛΗΣΗ ΔΙΑ ΠΛΕΙΣΤΗΡΙΑΣΜΟΥ", 1.1)
+        .Line(147.5, "Έγγραφο :").At(193, "ΣΥΜΒΟΛΑΙΟΓΡΑΦΙΚΟ ΕΓΓΡΑΦΟ, 9103 - 10/7/2024", 0.3)
+        .Line(146, "ΔΟΚΙΜΑΣΤΗΣ ΣΥΜΒΟΛΑΙΟΓΡΑΦΟΣ, ΔΟΚΙΜΙ")
+        .Line(173.6, "ΠΡΟΗΝ ΚΥΡΙΟΣ").At(481.6, "(ΠΟΣΟΣΤΟ: 100/100 )")
+        .Line(230.8, "ΠΟΣΟΣΤΟ")
+        .Line(146, "Ονοματεπώνυμο Φυσικού Προσώπου :").At(290, "ΠΑΛΑΙΟΠΟΥΛΟΣ ΑΝΔΡΕΑΣ")
+        .Line(146, "Ονοματεπώνυμο Πατέρα :").At(290, "ΠΑΛΑΙΟΠΟΥΛΟΣ ΓΕΩΡΓΙΟΣ")
+        .Line(146, "Ημερομηνία & Τόπος Γέννησης :").At(446, "Α . Φ . Μ .: 100000005")
+        .Line(172, "ΝΕΟΣ ΚΥΡΙΟΣ").At(481.6, "(ΠΟΣΟΣΤΟ: 100/100 )")
+        .Line(230.8, "ΠΟΣΟΣΤΟ")
+        .Line(146, "Ονοματεπώνυμο Φυσικού Προσώπου : ΑΓΟΡΑΣΤΟΠΟΥΛΟΥ ΕΛΕΝΗ")
+        .Line(146, "Ονοματεπώνυμο Πατέρα : ΑΓΟΡΑΣΤΟΠΟΥΛΟΣ ΝΙΚΟΛΑΟΣ")
+        .Line(146, "Ονοματεπώνυμο Μητέρας : ΔΟΚΙΜΗ ΜΑΡΙΑ")
+        .Line(146, "Ημερομηνία & Τόπος Γέννησης : 01/01/1970 ΑΘΗΝΑ Α . Φ . Μ .: " + PersonTax)
+        .Line(146, "Διεύθυνση : ΟΔΟΣ ΔΟΚΙΜΗΣ 5, 10000 ΑΘΗΝΑ")
+        .Line(147.2, "Α . Δ . Τ .: ΧΧ000000 02/03/2001 Τ.Α. ΔΟΚΙΜΩΝ")
+        .Footer(3)
+        .Page()
+        .Line(250, "ΔΟΥΛΕΙΕΣ")
+        .Line(260, "ΕΠΙΚΑΡΠΙΑ")
+        .Line(36.9, "Αριθμός & Ημ / νία Καταχώρισης").At(147.5, "ΟΡΙΣΤΙΚΗ ΚΑΤΑΧΩΡΙΣΗ", -2.2)
+        .Line(49, "9.102").At(96.3, "18/07/2024")
+        .Line(56.8, "ΚΓ ΔΟΚΙΜΩΝ")
+        .Line(148.2, "Πράξη / εις :").At(200, "ΣΥΣΤΑΣΗ ΕΠΙΚΑΡΠΙΑΣ")
+        .Line(172, "ΔΙΚΑΙΟΥΧΟΣ").At(481.6, "(ΠΟΣΟΣΤΟ: 100/100 )")
+        .Line(146, "Ονοματεπώνυμο Φυσικού Προσώπου : ΔΟΚΙΜΟΠΟΥΛΟΣ ΠΕΤΡΟΣ")
+        .Line(146, "Α . Φ . Μ .: 100000006")
+        .Footer(3)
+        .Segments;
+
+    /// <summary>A flat's extract: the areas as a small table, a remark that is no OT, a later change with its own remarks, a company.</summary>
+    private static List<PdfTextLine> FlatExtract(int h) => new Printed("99 000 00 00 001 / 0 / " + h)
+        .Page()
+        .Line(207, "ΑΠΟΣΠΑΣΜΑ ΠΕΡΙΓΡΑΦΙΚΗΣ ΒΑΣΗΣ")
+        .Line(200, "ΟΡΙΖΟΝΤΙΟΣ ΙΔΙΟΚΤΗΣΙΑ")
+        .Line(24, "ΕΜΒΑΔΟΝ ΤΙΤΛΟΥ").At(200, "ΕΜΒΑΔΟΝ")
+        .Line(24, "85,20").At(200, "84,90")
+        .Line(24, "ΟΡΟΦΟΣ :").At(100, "1")
+        .Line(22.2, "ΠΑΡΑΤΗΡΗΣΕΙΣ :").At(100, "ΔΙΑΜΕΡΙΣΜΑ Α1")
+        .Line(264, "ΑΝΑΜΟΡΦΩΣΕΙΣ / ΑΛΛΑΓΕΣ")
+        .Line(28.5, "ΜΕΤΑΓΕΝΕΣΤΕΡΕΣ ΑΛΛΑΓΕΣ")
+        .Line(142.5, "ΠΑΡΑΤΗΡΗΣΕΙΣ :").At(232.5, "Ο.Τ. 18Α")
+        .Line(203, "ΜΕΤΑΓΕΝΕΣΤΕΡΕΣ ΕΓΓΡΑΦΕΣ")
+        .Line(266, "ΚΥΡΙΟΤΗΤΑ")
+        .Line(149, "ΠΛΗΡΗΣ")
+        .Line(36.9, "Αριθμός & Ημ/νία Καταχώρισης")
+        .Line(49, "31").At(96.3, "02/04/2024")
+        .Line(56.8, "ΚΓ ΔΟΚΙΜΩΝ")
+        .Line(148.2, "Πράξη/εις:").At(200, "ΑΓΟΡΑΠΩΛΗΣΙΑ")
+        .Line(147.5, "Έγγραφο:").At(193, "ΣΥΜΒΟΛΑΙΟΓΡΑΦΙΚΟ ΕΓΓΡΑΦΟ, 4321 - 28/3/2024")
+        .Line(173.6, "ΠΡΟΗΝ ΚΥΡΙΟΣ").At(481.6, "(ΠΟΣΟΣΤΟ: 100/100 )")
+        .Line(146, "Ονοματεπώνυμο Φυσικού Προσώπου:").At(290, "ΠΩΛΗΤΟΠΟΥΛΟΣ ΓΕΩΡΓΙΟΣ")
+        .Line(172, "ΝΕΟΣ ΚΥΡΙΟΣ").At(481.6, "(ΠΟΣΟΣΤΟ: 100/100 )")
+        .Line(146, "Επωνυμία Νομικού Προσώπου:").At(290, "ΔΟΚΙΜΑΣΤΙΚΗ ΑΝΩΝΥΜΗ ΕΤΑΙΡΕΙΑ")
+        .Line(146, "Είδος Νομικού Προσώπου:").At(290, "ΑΝΩΝΥΜΗ ΕΤΑΙΡΕΙΑ")
+        .Line(146, "Έδρα: ΑΘΗΝΑ").At(446, "Α.Φ.Μ.: " + CompanyTax)
+        .Footer(1)
+        .Segments;
+
+    /// <summary>
+    /// An extract with a correction of the initial registration, a procedural application and its decision - the layout of Alon's
+    /// real extract of 26 Nov (brief Fixes §2.2), with made-up names, numbers, dates and places.
+    /// </summary>
+    private static List<PdfTextLine> CorrectionExtract() => new Printed("99 000 00 00 001 / 0 / 0")
+        .Page()
+        .Line(207, "ΑΠΟΣΠΑΣΜΑ ΠΕΡΙΓΡΑΦΙΚΗΣ ΒΑΣΗΣ")
+        .Line(20, "Τα παραγόμενα αρχεία των αποσπασμάτων (κείμενο δοκιμής) δεν επέχουν θέση πιστοποιητικού.")
+        .Line(247.2, "ΓΕΩΤΕΜΑΧΙΟ")
+        .Line(24, "ΕΜΒΑΔΟΝ ΤΙΤΛΟΥ:").At(336, "ΕΜΒΑΔΟΝ:").At(503.6, "1.234", 0.3).At(528.5, "τ.μ.")
+        .Line(24, "ΔΙΕΥΘΥΝΣΗ").At(239.8, "ΘΕΣΗ").At(348.6, "TK").At(423.6, "ΔΗΜΟΣ/ΚΟΙΝΟΤΗΤΑ")
+        .Line(348, "10000").At(426, "ΔΟΚΙΜΩΝ").At(240, "ΔΟΚΙΜΑΣΤΙΚΗ ΘΕΣΗ", -0.3)
+        .Line(22.2, "ΠΕΡΙΓΡΑΦΗ:")
+        .Line(24, "ΑΡΜΟΔΙΟΤΗΤΑ")
+        .Line(24, "ΑΡΜΟΔΙΟΤΗΤΑ ΚΓ ΔΟΚΙΜΩΝ ΑΠΟ: 01/02/2020")
+        .Line(23.9, "ΙΣΤΟΡΙΚΗ ΑΡΜΟΔΙΟΤΗΤΑ ΚΓ ΠΑΛΑΙΩΝ ΑΠΟ: 01/01/2005 ΕΩΣ: 01/02/2020")
+        .Line(265.2, "ΠΑΡΑΠΟΜΠΕΣ")
+        .Line(22.5, "ΓΕΩΤΕΜΑΧΙΟ : 990000000201/0/0")
+        .Line(22.5, "ΓΕΩΤΕΜΑΧΙΟ : 990000000202/0/0")
+        .Line(264.4, "ΔΙΟΡΘΩΣΕΙΣ/ΑΛΛΑΓΕΣ")
+        .Line(28.5, "ΑΡΧΙΚΗ ΕΓΓΡΑΦΗ")
+        .Line(28.5, "ΕΜΒΑΔΟΝ ΤΙΤΛΟΥ:").At(385.2, "ΕΜΒΑΔΟΝ:").At(499.1, "1.300", 0.2).At(528.5, "τ.μ.")
+        .Line(28.5, "ΔΙΟΡΘΩΣΕΙΣ ΑΡΧΙΚΗΣ ΕΓΓΡΑΦΗΣ")
+        .Line(28.5, "ΕΜΒΑΔΟΝ ΤΙΤΛΟΥ:").At(385.2, "ΕΜΒΑΔΟΝ:").At(499.1, "1.234", 0.2).At(528.5, "τ.μ.")
+        .Line(274.5, "ΑΠΟΦΑΣΗ ΠΡΟΪΣΤΑΜΕΝΟΥ ΚΤΗΜΑΤΟΛΟΓΙΚΟΥ ΓΡΑΦΕΙΟΥ, 7 - 3/3/2021").At(140.5, "ΠΡΟΣΩΡΙΝΗ ΚΑΤΑΧΩΡΙΣΗ", -2.3)
+            .At(26.5, "Αριθμός & Ημ/νία Καταχώρισης", -2.5)
+        .Line(274.5, "ΠΡΟΪΣΤΑΜΕΝΟΣ ΚΤΗΜΑΤΟΛΟΓΙΚΟΥ ΓΡΑΦΕΙΟΥ ΔΟΚΙΜΟΣ ΥΠΑΛΛΗΛΟΣ").At(58.1, "77-3/3/2021", -2.9).At(141, "ΤΡΟΠΗ ΣΕ ΟΡΙΣΤΙΚΗ ΤΗΝ", -3.1)
+        .Line(141, "20/7/2021").At(54.5, "ΚΓ ΔΟΚΙΜΩΝ", -0.6)
+        .Line(191.2, "ΑΠΟΦΑΣΗ ΠΡΟΪΣΤΑΜΕΝΟΥ ΚΓ ΑΡΘΡΟΥ 19§2").At(142.2, "Πράξη/εις:", -0.3)
+        .Line(142.5, "ΠΑΡΑΤΗΡΗΣΕΙΣ:").At(232.5, "ΑΝΑΠΛΗΡΩΜΑΤΙΚΗ ΣΗΜΕΙΩΣΗ ΔΟΚΙΜΗΣ ΓΙΑ ΤΟΝ")
+        .Line(232.5, "ΣΥΝΤΑΚΤΗ ΤΟΥ ΕΓΓΡΑΦΟΥ.")
+        .Line(236.4, "ΑΡΧΙΚΕΣ ΕΓΓΡΑΦΕΣ")
+        .Line(26.2, "Οι αρχικές εγγραφές (κείμενο δοκιμής) καθίστανται οριστικές μετά την προθεσμία του νόμου.")
+        .Line(24.8, "ΗΜΕΡΟΜΗΝΙΑ ΔΗΜΟΣΙΕΥΣΗΣ: 1/2/2005")
+        .Footer(4)
+        .Page()
+        .Line(24, "ΠΡΟΘΕΣΜΙΑ ΔΙΟΡΘΩΣΗΣ: βλ. νόμο (κείμενο δοκιμής)")
+        .Line(253.6, "ΚΥΡΙΟΤΗΤΑ")
+        .Line(23.8, "ΠΛΗΡΗΣ")
+        .Line(258.7, "ΚΥΡΙΟΣ").At(490.1, "(ΠΟΣΟΣΤΟ:100/100", -0.2).At(555.5, ")", -0.2)
+        .Line(26.2, "Επωνυμία Νομικού Προσώπου:", -0.2).At(167, "ΕΛΛΗΝΙΚΟ ΔΗΜΟΣΙΟ")
+        .Line(26.2, "Είδος Νομικού Προσώπου:", -0.2).At(167, "ΕΛΛΗΝΙΚΟ ΔΗΜΟΣΙΟ")
+        .Line(26.2, "Έδρα:").At(454.5, "Α.Φ.Μ.:")
+        .Line(26.2, "Πράξη Σύστασης & Ημ/νία Δημοσίευσης")
+        .Line(24, "Αιτία/-ες Κτήσης:", -0.2).At(90, "ΝΟΜΟΣ")
+        .Footer(4)
+        .Page()
+        .Line(189, "ΔΙΟΡΘΩΣΕΙΣ ΑΡΧΙΚΗΣ ΕΓΓΡΑΦΗΣ")
+        .Line(266.1, "ΚΥΡΙΟΤΗΤΑ")
+        .Line(26, "ΜΕΤΑΒΟΛΗ : ΠΛΗΡΗΣ (ΑΡΧΙΚΩΝ ΕΓΓΡΑΦΩΝ)")
+        .Line(149, "ΠΛΗΡΗΣ")
+        .Line(36.9, "Αριθμός & Ημ/νία Καταχώρισης").At(147.5, "ΠΡΟΣΩΡΙΝΗ ΚΑΤΑΧΩΡΙΣΗ", -2.2).At(376.4, "ΕΤΡΑΠΗ ΣΕ ΟΡΙΣΤΙΚΗ ΤΗΝ 20/7/2021", -2.2)
+        .Line(49, "77", 3.4).At(96.3, "03/03/2021", 3.4)
+        .Line(56.8, "ΚΓ ΔΟΚΙΜΩΝ", 6.1)
+        .Line(200, "ΑΠΟΦΑΣΗ ΠΡΟΪΣΤΑΜΕΝΟΥ ΚΓ ΑΡΘΡΟΥ 19§2").At(148.2, "Πράξη/εις:", -1.1)
+        .Line(193.2, "ΑΠΟΦΑΣΗ ΠΡΟΪΣΤΑΜΕΝΟΥ ΚΤΗΜΑΤΟΛΟΓΙΚΟΥ ΓΡΑΦΕΙΟΥ, 7 - 3/3/2021").At(147.5, "Έγγραφο:", -0.3)
+        .Line(146, "ΠΡΟΪΣΤΑΜΕΝΟΣ ΚΤΗΜΑΤΟΛΟΓΙΚΟΥ ΓΡΑΦΕΙΟΥ ΔΟΚΙΜΟΣ ΥΠΑΛΛΗΛΟΣ")
+        .Line(147.5, "Παρατηρήσεις:").At(205.8, "ΑΝΑΠΛΗΡΩΜΑΤΙΚΗ ΣΗΜΕΙΩΣΗ ΔΟΚΙΜΗΣ ΓΙΑ ΤΟΝ")
+        .Line(205.8, "ΣΥΝΤΑΚΤΗ ΤΟΥ ΕΓΓΡΑΦΟΥ.")
+        .Line(173.6, "ΔΙΟΡΘΩΤΙΚΗ ΕΓΓΡΑΦΗ/ΑΦΑΙΡΟΥΜΕΝΟ").At(481.6, "(ΠΟΣΟΣΤΟ: 100/100").At(549.5, ")")
+        .Line(230.8, "ΠΟΣΟΣΤΟ")
+        .Line(146, "Επωνυμία Νομικού Προσώπου:", -0.2).At(290, "ΕΛΛΗΝΙΚΟ ΔΗΜΟΣΙΟ")
+        .Line(146, "Είδος Νομικού Προσώπου:", -0.3).At(290, "ΕΛΛΗΝΙΚΟ ΔΗΜΟΣΙΟ")
+        .Line(146, "Έδρα:").At(446, "Α.Φ.Μ.:")
+        .Line(146, "Πράξη Σύστασης & Ημ/νία Δημοσίευσης::")
+        .Line(172, "ΔΙΟΡΘΩΤΙΚΗ ΕΓΓΡΑΦΗ/ΠΡΟΣΤΙΘΕΜΕΝΟ").At(481.6, "(ΠΟΣΟΣΤΟ: 100/100").At(549.5, ")")
+        .Line(230.8, "ΠΟΣΟΣΤΟ")
+        .Line(146, "Ονοματεπώνυμο Φυσικού Προσώπου: ΔΟΚΙΜΟΠΟΥΛΟΣ ΝΙΚΟΛΑΟΣ")
+        .Line(146, "Ονοματεπώνυμο Πατέρα: ΔΟΚΙΜΟΠΟΥΛΟΣ ΠΕΤΡΟΣ")
+        .Line(146, "Ονοματεπώνυμο Μητέρας: ΠΑΡΑΔΕΙΓΜΑΤΟΣ ΜΑΡΙΑ")
+        .Line(146, "Ημερομηνία & Τόπος Γέννησης: 02/03/1950 Α.Φ.Μ.: " + PersonTax)
+        .Line(146, "Διεύθυνση: ΟΔΟΣ ΔΟΚΙΜΗΣ 5 ΔΟΚΙΜΙΟ, Νομός: ΑΤΤΙΚΗΣ")
+        .Line(147.2, "Α.Δ.Τ.: ΧΧ000001 04/05/1970 Α.Τ. ΔΟΚΙΜΩΝ")
+        .Line(148.2, "ΠΑΡΑΤΗΡΗΣΕΙΣ: ΑΠΟΔΙΔΕΤΑΙ ΠΟΣΟΣΤΟ 100 ΤΟΙΣ ΕΚΑΤΟ -ΠΛΗΡΗ ΚΥΡΙΟΤΗΤΑ- ΣΤΟΝ")
+        .Line(228.8, "ΔΟΚΙΜΟΠΟΥΛΟ ΝΙΚΟΛΑΟ ΜΕ ΤΙΤΛΟΥΣ ΚΤΗΣΗΣ ΤΟ ΥΠ . ΑΡΙΘΜ .")
+        .Line(228.8, "1111/10-01-1980 ΣΥΜΒΟΛΑΙΟ ΠΩΛΗΣΗΣ ΑΓΡΟΤΙΚΟΥ ΑΚΙΝΗΤΟΥ ΤΟΥ")
+        .Line(228.8, "ΤΟΤΕ ΣΥΜΒΟΛΑΙΟΓΡΑΦΟΥ ΔΟΚΙΜΙΟΥ ΑΝΔΡΕΑ ΠΑΡΑΔΕΙΓΜΑ ΤΟ")
+        .Line(228.8, "ΟΠΟΙΟ ΕΧΕΙ ΝΟΜΙΜΑ ΜΕΤΑΓΡΑΦΕΙ ΣΤΑ ΒΙΒΛΙΑ ΜΕΤΑΓΡΑΦΩΝ ΤΟΥ")
+        .Line(228.8, "ΥΠΟΘΗΚΟΦΥΛΑΚΕΙΟΥ ΔΟΚΙΜΙΟΥ ΣΕ ΤΟΜΟ 12 ΚΑΙ ΑΡΙΘΜΟ 34 ΚΑΙ ΤΟ")
+        .Line(228.8, "ΥΠ . ΑΡΙΘΜ . 2222/5-6-1981 ΣΥΜΒΟΛΑΙΟ ΓΟΝΙΚΗΣ ΠΑΡΟΧΗΣ ΤΟΥ ΙΔΙΟΥ")
+        .Line(228.8, "ΑΝΩ ΣΥΜΒΟΛΑΙΟΓΡΑΦΟΥ ΤΟ ΟΠΟΙΟ ΕΧΕΙ ΝΟΜΙΜΑ ΜΕΤΑΓΡΑΦΕΙ ΣΤΑ")
+        .Line(228.8, "ΒΙΒΛΙΑ ΜΕΤΑΓΡΑΦΩΝ ΤΟΥ ΥΠΟΘΗΚΟΦΥΛΑΚΕΙΟΥ ΔΟΚΙΜΙΟΥ ΣΕ ΤΟΜΟ 13 ΚΑΙ ΑΡΙΘΜΟ 56.")
+        .Line(203, "ΜΕΤΑΓΕΝΕΣΤΕΡΕΣ ΕΓΓΡΑΦΕΣ")
+        .Line(188.7, "ΕΓΓΡΑΠΤΕΕΣ ΔΙΑΔΙΚΑΣΤΙΚΕΣ ΠΡΑΞΕΙΣ")
+        .Line(148.5, "ΑΙΤΗΣΗ").At(395.2, "ΑΦΟΡΑ: ΑΡΧΙΚΕΣ ΕΓΓΡΑΦΕΣ")
+        .Line(34.6, "Αριθμός & Ημ/νία Καταχώρισης").At(145.5, "ΟΡΙΣΤΙΚΗ ΚΑΤΑΧΩΡΙΣΗ", -3.4)
+        .Line(49.1, "555", 2.9).At(96.8, "10/10/2018", 2.9)
+        .Line(54.8, "ΚΓ ΔΟΚΙΜΩΝ", 3.2)
+        .Line(198, "ΑΙΤΗΣΗ ΑΡΘΡΟΥ 19 ΠΑΡ.2").At(146.2, "Πράξη/εις:", -1.2)
+        .Line(191.2, "ΑΙΤΗΣΗ - 10/10/2018").At(145.5, "Έγγραφο:", -0.2)
+        .Line(144, "ΑΙΤΩΝ ΔΟΚΙΜΟΠΟΥΛΟΣ ΝΙΚΟΛΑΟΣ")
+        .Line(190.3, "ΕΝΑΓΩΝ/ΑΙΤΩΝ/ΑΝΑΚΟΠΤΩΝ/ΠΡΟΣΦΕΥΓΩΝ")
+        .Line(144, "Ονοματεπώνυμο Φυσικού Προσώπου: ΔΟΚΙΜΟΠΟΥΛΟΣ ΝΙΚΟΛΑΟΣ")
+        .Line(144, "Ονοματεπώνυμο Πατέρα: ΔΟΚΙΜΟΠΟΥΛΟΣ ΠΕΤΡΟΣ")
+        .Line(144, "Ημερομηνία & Τόπος Γέννησης: 02/03/1950 Α.Φ.Μ.: " + PersonTax)
+        .Line(144, "Διεύθυνση: ΟΔΟΣ ΔΟΚΙΜΗΣ 5, TK: 10000 ΔΟΚΙΜΙΟ, Νομός: ΑΤΤΙΚΗΣ")
+        .Footer(4)
+        .Page()
+        .Line(146.2, "ΠΑΡΑΤΗΡΗΣΕΙΣ: ΑΙΤΗΣΗ ΔΟΚΙΜΗΣ ΓΙΑ ΤΑ ΟΡΙΑ.")
+        .Line(24, "ΑΠΟΦΑΣΗ - ΔΕΧΕΤΑΙ ΟΛΙΚΩΣ : ΑΙΤΗΣΗ 1")
+        .Line(34.6, "Αριθμός & Ημ/νία Καταχώρισης").At(145.5, "ΠΡΟΣΩΡΙΝΗ ΚΑΤΑΧΩΡΙΣΗ", -3.4).At(376.1, "ΤΡΟΠΗ ΣΕ ΟΡΙΣΤΙΚΗ ΤΗΝ 20/7/2021", -3.4)
+        .Line(49.1, "77", 2.9).At(96.8, "03/03/2021", 2.9)
+        .Line(54.8, "ΚΓ ΔΟΚΙΜΩΝ", 2.8)
+        .Line(198, "ΑΠΟΦΑΣΗ ΠΡΟΪΣΤΑΜΕΝΟΥ ΚΓ ΑΡΘΡΟΥ 19§2").At(146.2, "Πράξη/εις:", -1.2)
+        .Line(191.2, "ΑΠΟΦΑΣΗ ΠΡΟΪΣΤΑΜΕΝΟΥ ΚΤΗΜΑΤΟΛΟΓΙΚΟΥ ΓΡΑΦΕΙΟΥ, 7 - 3/3/2021").At(145.5, "Έγγραφο:", -0.2)
+        .Line(144, "ΠΡΟΪΣΤΑΜΕΝΟΣ ΚΤΗΜΑΤΟΛΟΓΙΚΟΥ ΓΡΑΦΕΙΟΥ ΔΟΚΙΜΟΣ ΥΠΑΛΛΗΛΟΣ")
+        .Line(238.5, "ΔΕΧΕΤΑΙ ΟΛΙΚΩΣ").At(146.2, "Αποτέλεσμα Απόφασης:", -0.5)
+        .Line(145.5, "Παρατηρήσεις:").At(203.8, "ΑΝΑΠΛΗΡΩΜΑΤΙΚΗ ΣΗΜΕΙΩΣΗ ΔΟΚΙΜΗΣ.")
+        .Footer(4)
+        .Segments;
+
+    /// <summary>The diagram (KD) as printed (Alon's real one of 26 Nov, made-up values): the header left, a disclaimer right.</summary>
+    private static List<PdfTextLine> Diagram() => new Printed(null)
+        .Page()
+        .Line(22.8, "ΕΛΛΗΝΙΚΟ ΚΤΗΜΑΤΟΛΟΓΙΟ")
+        .Line(22.8, "ΚΤΗΜΑΤΟΛΟΓΙΚΟ ΓΡΑΦΕΙΟ ΔΟΚΙΜΩΝ").At(363.8, "Τα παραγόμενα αρχεία των αποσπασμάτων", -8.4)
+        .Line(22.8, "ΝΟΜΟΣ: ΔΟΚΙΜΩΝ OTA: ΔΗΜΟΣ ΔΟΚΙΜΩΝ").At(363.8, "(περιγραφικής και χωρικής) δεν επέχουν θέση", -3.5)
+        .Line(22.8, "ΦΥΛΛΟ ΧΑΡΤΙΟΥ: 1:5000 6411-12345 / 1:1000 6411-12346").At(363.8, "οποιαδήποτε νόμιμη χρήση, ούτε αποτελούν", 1.5)
+        .Line(22.8, "ΚΩΔΙΚΟΣ ΑΡΙΘΜΟΣ ΕΘΝΙΚΟΥ ΚΤΗΜΑΤΟΛΟΓΙΟΥ: " + Kaek + " / 0 / 0").At(363.8, "αριθμ. (κείμενο δοκιμής) Απόφαση", -0.6)
+        .Line(219.4, "ΑΠΟΣΠΑΣΜΑ ΧΩΡΙΚΗΣ ΒΑΣΗΣ")
+        .Line(300, Kaek)
+        .Line(250, "ΟΔΟΣ 38")
+        .Line(13.7, "ΥΠΟΜΝΗΜΑ").At(491.7, "ΚΛΙΜΑΚΑ 1 : 2500", 1)
+        .Line(90, "Όριο γεωτεμαχίου")
+        .Line(18, "Εμβαδόν γεωτεμαχίου:").At(160.6, "1198 τ.μ.", -0.4)
+        .Line(18, "Ελληνικό Γεωδαιτικό Σύστημα Αναφοράς ΕΓΣΑ '87")
+        .Line(18, "ΗΜΕΡΟΜΗΝΙΑ ΜΕΤΑΠΤΩΣΗΣ: 01/09/2016 (ΥΑ. δοκιμής):")
+        .Line(18, "Ημερομηνία τελευταίας γεωμετρικής μεταβολής: 20/7/2021")
+        .Line(18, "Ημερομηνία Εκτύπωσης: 15/11/2026")
+        .Segments;
+
+    /// <summary>The summary of 9101/2024 (V1's layout, brief V1 §2.5): the auction with its price.</summary>
     private static readonly string[] AuctionSummary =
     {
         "ΠΕΡΙΛΗΨΗ ΚΑΤΑΧΩΡΙΣΗΣ ΕΓΓΡΑΠΤΕΑΣ ΠΡΑΞΗΣ",
         "1) ΣΤΟΙΧΕΙΑ ΕΓΓΡΑΦΟΥ",
-        "ΑΡΙΘΜΟΣ ΕΓΓΡΑΦΟΥ: 4876 ΕΚΔΟΥΣΑ ΑΡΧΗ/ΔΙΚΑΣΤΗΡΙΟ: ΣΥΜΒΟΛΑΙΟΓΡΑΦΟΣ",
+        "ΑΡΙΘΜΟΣ ΕΓΓΡΑΦΟΥ: 9103 ΕΚΔΟΥΣΑ ΑΡΧΗ/ΔΙΚΑΣΤΗΡΙΟ: ΣΥΜΒΟΛΑΙΟΓΡΑΦΟΣ",
         "ΗΜΕΡΟΜΗΝΙΑ: 10/07/2024 ΟΝΟΜ/ΜΟ: ΔΟΚΙΜΑΣΤΗΣ / ΔΟΚΙΜΙ",
         "2) ΕΙΔΟΣ ΕΓΓΡΑΠΤΕΑΣ ΠΡΑΞΗΣ / ΑΝΤΙΚΕΙΜΕΝΙΚΗ ΑΞΙΑ / ΑΞΙΑ ΣΥΝΑΛΛΑΓΗΣ",
         "1) Περίληψη κατακυρωτικής έκθεσης / 300.000,00 / 318000",
@@ -278,26 +466,125 @@ public class CadastreRecordsV2ImporterTests
             ExtractRequest.Plan(Page(elsewhere), RecordPath, ExtractRequest.Descriptive, Kaek, 0, 0));
     }
 
-    // ---- the descriptive extract (KF) -----------------------------------------------------------------------------------
+    // ---- the descriptive extract (KF), read by position --------------------------------------------------------------------
+
+    [Fact]
+    public void A_correction_extract_gives_the_property_its_history_and_every_registration()
+    {
+        // The layout of Alon's real extract of 26 Nov (brief Fixes §2.4), made-up values.
+        var x = DescriptiveExtractPdf.Parse(CorrectionExtract());
+
+        Assert.True(x.Readable);
+        Assert.Equal(("990000000001/0/0", "ΓΕΩΤΕΜΑΧΙΟ", new DateOnly(2026, 11, 15)), (x.Kaek, x.PropertyKind, x.PrintedDate!.Value));
+        Assert.Equal((1234m, (decimal?)null), (x.MeasuredAreaSqm!.Value, x.TitleAreaSqm));
+        Assert.Equal("ΔΟΚΙΜΑΣΤΙΚΗ ΘΕΣΗ, 10000, ΔΟΚΙΜΩΝ", x.AddressText); // each value under its header: no street here
+        Assert.Equal("ΚΓ ΔΟΚΙΜΩΝ", x.OfficeText);
+        Assert.Null(x.RemarksText); // ΠΕΡΙΓΡΑΦΗ is empty; the notary's note of the correction is not the parcel's remarks
+        Assert.Null(x.OtText);
+        Assert.Equal(new[] { "990000000201/0/0", "990000000202/0/0" }, x.RelatedKaeks); // ΠΑΡΑΠΟΜΠΕΣ
+
+        // ΔΙΟΡΘΩΣΕΙΣ / ΑΛΛΑΓΕΣ: initial 1.300 → corrected 1.234, with the correction's registration and act.
+        Assert.Equal((1300m, (decimal?)null), (x.InitialAreaSqm!.Value, x.InitialTitleAreaSqm));
+        var change = x.AreaHistory[1];
+        Assert.Equal((AreaChangeKind.Correction, 1234m, "77", new DateOnly(2021, 3, 3), "ΚΓ ΔΟΚΙΜΩΝ"),
+            (change.Kind, change.AreaSqm!.Value, change.RegNo, change.RegDate!.Value, change.Office));
+        Assert.Equal(("ΠΡΟΣΩΡΙΝΗ ΚΑΤΑΧΩΡΙΣΗ", new DateOnly(2021, 7, 20), "ΑΠΟΦΑΣΗ ΠΡΟΪΣΤΑΜΕΝΟΥ ΚΓ ΑΡΘΡΟΥ 19§2"),
+            (change.RegStatusText, change.FinalDate!.Value, change.ActText));
+        Assert.Equal("ΑΠΟΦΑΣΗ ΠΡΟΪΣΤΑΜΕΝΟΥ ΚΤΗΜΑΤΟΛΟΓΙΚΟΥ ΓΡΑΦΕΙΟΥ, 7 - 3/3/2021", change.DocumentText);
+        Assert.Equal("ΑΝΑΠΛΗΡΩΜΑΤΙΚΗ ΣΗΜΕΙΩΣΗ ΔΟΚΙΜΗΣ ΓΙΑ ΤΟΝ ΣΥΝΤΑΚΤΗ ΤΟΥ ΕΓΓΡΑΦΟΥ.", change.RemarksText);
+
+        Assert.Equal(new[] { ExtractSection.Initial, ExtractSection.Correction, ExtractSection.Procedural, ExtractSection.Procedural },
+            x.Entries.Select(e => e.Section));
+
+        // ΑΡΧΙΚΕΣ ΕΓΓΡΑΦΕΣ: the State, a legal entity, by law; dated by the publication.
+        var initial = x.Entries[0];
+        Assert.Equal(("ΚΥΡΙΟΤΗΤΑ ΠΛΗΡΗΣ", "ΝΟΜΟΣ", new DateOnly(2005, 2, 1)), (initial.RightText, initial.CauseText, initial.RegDate!.Value));
+        var state = Assert.Single(initial.Persons);
+        Assert.Equal(("ΕΛΛΗΝΙΚΟ ΔΗΜΟΣΙΟ", true, "ΕΛΛΗΝΙΚΟ ΔΗΜΟΣΙΟ", "100/100", PartyRole.Other),
+            (state.Name, state.EntityLabel, state.EntityTypeText, state.ShareText, state.Role));
+
+        // ΔΙΟΡΘΩΣΕΙΣ ΑΡΧΙΚΗΣ ΕΓΓΡΑΦΗΣ: 77 / 03-03-2021, made final 20-07-2021; the State removed, a person added with every detail.
+        var correction = x.Entries[1];
+        Assert.Equal(("77", new DateOnly(2021, 3, 3), "ΚΓ ΔΟΚΙΜΩΝ", "ΠΡΟΣΩΡΙΝΗ ΚΑΤΑΧΩΡΙΣΗ", new DateOnly(2021, 7, 20)),
+            (correction.RegNo, correction.RegDate!.Value, correction.Office, correction.RegStatusText, correction.FinalDate!.Value));
+        Assert.Equal(("ΚΥΡΙΟΤΗΤΑ ΠΛΗΡΗΣ", "ΜΕΤΑΒΟΛΗ : ΠΛΗΡΗΣ (ΑΡΧΙΚΩΝ ΕΓΓΡΑΦΩΝ)"), (correction.RightText, correction.HeadingText));
+        Assert.Equal(("ΑΠΟΦΑΣΗ ΠΡΟΪΣΤΑΜΕΝΟΥ ΚΓ ΑΡΘΡΟΥ 19§2", "7", new DateOnly(2021, 3, 3)), (correction.ActText, correction.DeedNo, correction.DeedDate!.Value));
+        Assert.Equal("ΠΡΟΪΣΤΑΜΕΝΟΣ ΚΤΗΜΑΤΟΛΟΓΙΚΟΥ ΓΡΑΦΕΙΟΥ ΔΟΚΙΜΟΣ ΥΠΑΛΛΗΛΟΣ", correction.IssuerText);
+        Assert.Equal(new[] { PartyRole.Removed, PartyRole.Added }, correction.Persons.Select(p => p.Role));
+        Assert.Equal(("ΕΛΛΗΝΙΚΟ ΔΗΜΟΣΙΟ", true), (correction.Persons[0].Name, correction.Persons[0].EntityLabel));
+        var added = correction.Persons[1];
+        Assert.Equal(("ΔΟΚΙΜΟΠΟΥΛΟΣ ΝΙΚΟΛΑΟΣ", "100/100", PersonTax, false), (added.Name, added.ShareText, added.TaxId, added.EntityLabel));
+        Assert.Equal(("ΔΟΚΙΜΟΠΟΥΛΟΣ ΠΕΤΡΟΣ", "ΠΑΡΑΔΕΙΓΜΑΤΟΣ ΜΑΡΙΑ", new DateOnly(1950, 3, 2)),
+            (added.Details.FatherName, added.Details.MotherName, added.Details.BirthDate!.Value));
+        Assert.Equal(("ΧΧ000001", new DateOnly(1970, 5, 4), "Α.Τ. ΔΟΚΙΜΩΝ"), (added.Details.IdCardNumber, added.Details.IdCardDate!.Value, added.Details.IdCardAuthority));
+        Assert.Equal("ΟΔΟΣ ΔΟΚΙΜΗΣ 5 ΔΟΚΙΜΙΟ, Νομός: ΑΤΤΙΚΗΣ", added.Address);
+        Assert.Equal("ΠΛΗΡΗΣ", added.Details.RightType);
+
+        // The two acquisition titles the correction cites, with the old registry's volume and number.
+        Assert.Equal(new[]
+        {
+            new TitleCitation("1111", new DateOnly(1980, 1, 10), "ΣΥΜΒΟΛΑΙΟ ΠΩΛΗΣΗΣ ΑΓΡΟΤΙΚΟΥ ΑΚΙΝΗΤΟΥ", "ΑΝΔΡΕΑ ΠΑΡΑΔΕΙΓΜΑ", "ΔΟΚΙΜΙΟΥ",
+                "ΥΠΟΘΗΚΟΦΥΛΑΚΕΙΟΥ ΔΟΚΙΜΙΟΥ", "12", "34"),
+            new TitleCitation("2222", new DateOnly(1981, 6, 5), "ΣΥΜΒΟΛΑΙΟ ΓΟΝΙΚΗΣ ΠΑΡΟΧΗΣ", "ΑΝΔΡΕΑ ΠΑΡΑΔΕΙΓΜΑ", "ΔΟΚΙΜΙΟΥ",
+                "ΥΠΟΘΗΚΟΦΥΛΑΚΕΙΟΥ ΔΟΚΙΜΙΟΥ", "13", "56"),
+        }, correction.Citations);
+        Assert.Contains("ΑΝΑΠΛΗΡΩΜΑΤΙΚΗ ΣΗΜΕΙΩΣΗ", correction.RemarksText); // both of the entry's remarks are the entry's
+        Assert.Contains("ΣΕ ΤΟΜΟ 13 ΚΑΙ ΑΡΙΘΜΟ 56.", correction.RemarksText);
+
+        // ΕΓΓΡΑΠΤΕΕΣ ΔΙΑΔΙΚΑΣΤΙΚΕΣ ΠΡΑΞΕΙΣ: the application, its applicant; then the decision, accepted in full.
+        var application = x.Entries[2];
+        Assert.Equal(("555", new DateOnly(2018, 10, 10), "ΟΡΙΣΤΙΚΗ ΚΑΤΑΧΩΡΙΣΗ", "ΑΙΤΗΣΗ ΑΡΘΡΟΥ 19 ΠΑΡ.2", "ΑΙΤΗΣΗ ΑΦΟΡΑ: ΑΡΧΙΚΕΣ ΕΓΓΡΑΦΕΣ"),
+            (application.RegNo, application.RegDate!.Value, application.RegStatusText, application.ActText, application.HeadingText));
+        Assert.Null(application.IssuerText); // "ΑΙΤΩΝ <name>" above the block is no issuer
+        var applicant = Assert.Single(application.Persons);
+        Assert.Equal((PartyRole.Applicant, "ΔΟΚΙΜΟΠΟΥΛΟΣ ΝΙΚΟΛΑΟΣ", PersonTax), (applicant.Role, applicant.Name, applicant.TaxId));
+        Assert.Equal("ΑΙΤΗΣΗ ΔΟΚΙΜΗΣ ΓΙΑ ΤΑ ΟΡΙΑ.", application.RemarksText); // continued on the next page
+
+        var decision = x.Entries[3];
+        Assert.Equal(("77", "ΔΕΧΕΤΑΙ ΟΛΙΚΩΣ", "ΑΠΟΦΑΣΗ - ΔΕΧΕΤΑΙ ΟΛΙΚΩΣ : ΑΙΤΗΣΗ 1", new DateOnly(2021, 7, 20)),
+            (decision.RegNo, decision.ResultText, decision.HeadingText, decision.FinalDate!.Value));
+        Assert.Empty(decision.Persons);
+
+        // No price and no sale anywhere.
+        Assert.Null(x.LastSale);
+        Assert.DoesNotContain(x.Entries, e => e.IsSale || e.Price is not null);
+    }
+
+    [Fact]
+    public void The_current_owner_by_the_extracts_history_is_the_added_person_not_the_removed_State()
+    {
+        var holders = DescriptiveExtractPdf.Parse(CorrectionExtract()).CurrentHolders();
+
+        var owner = Assert.Single(holders);
+        Assert.Equal(("ΔΟΚΙΜΟΠΟΥΛΟΣ ΝΙΚΟΛΑΟΣ", "100/100", PartyRole.Added, PersonTax), (owner.Name, owner.ShareText, owner.Role, owner.TaxId));
+
+        // A sale: the buyer instead of the seller.
+        var sale = DescriptiveExtractPdf.Parse(PlotExtract()).CurrentHolders();
+        Assert.Equal("ΑΓΟΡΑΣΤΟΠΟΥΛΟΥ ΕΛΕΝΗ", Assert.Single(sale).Name);
+    }
 
     [Fact]
     public void A_plots_descriptive_extract_gives_the_property_the_OT_and_every_registration()
     {
-        var x = DescriptiveExtractPdf.Parse(Lines(PlotExtract));
+        // The layout the V2 brief describes (made up), its labels written with the spaces some text layers insert.
+        var x = DescriptiveExtractPdf.Parse(PlotExtract());
 
         Assert.True(x.Readable);
         Assert.Equal(("990000000001/0/0", "ΓΕΩΤΕΜΑΧΙΟ"), (x.Kaek, x.PropertyKind));
         Assert.Equal((1200.50m, 1198.20m), (x.TitleAreaSqm!.Value, x.MeasuredAreaSqm!.Value));
         Assert.Equal(("Ο.Τ. 18", "18"), (x.RemarksText, x.OtText));
-        Assert.Equal("ΚΓ ΔΟΚΙΜΩΝ ΑΠΟ 01/01/2020", x.OfficeText);
+        Assert.Equal("ΚΓ ΔΟΚΙΜΩΝ", x.OfficeText);
         Assert.Equal("ΟΔΟΣ ΔΟΚΙΜΗΣ 12, ΚΑΤΩ ΔΟΚΙΜΑΣΤΙΚΗ ΘΕΣΗ, 10000, ΔΟΚΙΜΩΝ", x.AddressText);
+        Assert.Equal((1200.00m, AreaChangeKind.Later, 1198.20m, "40", "Ο.Τ. 18"),
+            (x.InitialAreaSqm!.Value, x.AreaHistory[1].Kind, x.AreaHistory[1].AreaSqm!.Value, x.AreaHistory[1].RegNo, x.AreaHistory[1].RemarksText));
         Assert.Equal(new[] { ExtractSection.Initial, ExtractSection.Later, ExtractSection.Servitude }, x.Entries.Select(e => e.Section));
+        Assert.Equal(("ΑΝΑΔΑΣΜΟΣ", new DateOnly(2010, 2, 1), "100000005"), (x.Entries[0].CauseText, x.Entries[0].RegDate!.Value, x.Entries[0].Persons[0].TaxId));
 
         var auction = x.Entries[1];
-        Assert.Equal(("ΚΥΡΙΟΤΗΤΑ ΨΙΛΗ", "5413", 2024, new DateOnly(2024, 7, 18)), (auction.RightText, auction.RegNo, auction.RegYear!.Value, auction.RegDate!.Value));
+        Assert.Equal(("ΚΥΡΙΟΤΗΤΑ ΨΙΛΗ", "9101", 2024, new DateOnly(2024, 7, 18)), (auction.RightText, auction.RegNo, auction.RegYear!.Value, auction.RegDate!.Value));
         Assert.Equal(("ΚΓ ΔΟΚΙΜΩΝ", "ΟΡΙΣΤΙΚΗ ΚΑΤΑΧΩΡΙΣΗ"), (auction.Office, auction.RegStatusText));
         Assert.Equal(("ΠΩΛΗΣΗ ΔΙΑ ΠΛΕΙΣΤΗΡΙΑΣΜΟΥ", ActType.Auction), (auction.ActText, auction.ActTypeCode));
-        Assert.Equal(("4876", new DateOnly(2024, 7, 10)), (auction.DeedNo, auction.DeedDate!.Value));
+        Assert.Equal(("9103", new DateOnly(2024, 7, 10)), (auction.DeedNo, auction.DeedDate!.Value));
         Assert.Equal("ΔΟΚΙΜΑΣΤΗΣ ΣΥΜΒΟΛΑΙΟΓΡΑΦΟΣ, ΔΟΚΙΜΙ", auction.IssuerText);
         Assert.Null(auction.Price); // no price on the extract (brief §1.2): it comes from the summary
 
@@ -314,25 +601,27 @@ public class CadastreRecordsV2ImporterTests
         Assert.False(buyer.EntityLabel);
 
         var usufruct = x.Entries[2];
-        Assert.Equal(("ΕΠΙΚΑΡΠΙΑ", "5414"), (usufruct.RightText, usufruct.RegNo));
-        Assert.Equal((PartyRole.Other, "ΔΟΚΙΜΟΠΟΥΛΟΣ ΠΕΤΡΟΣ"), (usufruct.Persons[0].Role, usufruct.Persons[0].Name));
+        Assert.Equal(("ΕΠΙΚΑΡΠΙΑ", "9102"), (usufruct.RightText, usufruct.RegNo));
+        Assert.Equal((PartyRole.Other, "ΔΟΚΙΜΟΠΟΥΛΟΣ ΠΕΤΡΟΣ", "100000006"), (usufruct.Persons[0].Role, usufruct.Persons[0].Name, usufruct.Persons[0].TaxId));
 
         // The summary to read: the newest later registration that is a sale or an auction.
         Assert.Same(auction, x.LastSale);
     }
 
     [Fact]
-    public void A_flats_extract_reads_the_areas_from_a_table_row_the_OT_from_a_change_and_a_company()
+    public void A_flats_extract_reads_the_areas_from_a_table_and_never_takes_an_OT_from_a_change()
     {
-        var x = DescriptiveExtractPdf.Parse(Lines(FlatExtract(1)));
+        var x = DescriptiveExtractPdf.Parse(FlatExtract(1));
 
         Assert.Equal(("990000000001/0/1", "ΟΡΙΖΟΝΤΙΟΣ ΙΔΙΟΚΤΗΣΙΑ"), (x.Kaek, x.PropertyKind));
         Assert.Equal((85.20m, 84.90m), (x.TitleAreaSqm!.Value, x.MeasuredAreaSqm!.Value));
-        Assert.Equal(("ΔΙΑΜΕΡΙΣΜΑ Α1", "18Α"), (x.RemarksText, x.OtText));
+        Assert.Equal("ΔΙΑΜΕΡΙΣΜΑ Α1", x.RemarksText);
+        Assert.Null(x.OtText); // "Ο.Τ. 18Α" is a change's own remark (brief Fixes §2.1: never an entry's)
         var sale = Assert.Single(x.Entries);
         Assert.Equal((ActType.Sale, "31", new DateOnly(2024, 3, 28)), (sale.ActTypeCode, sale.RegNo, sale.DeedDate!.Value));
         var company = sale.Persons[1];
-        Assert.Equal(("ΔΟΚΙΜΑΣΤΙΚΗ ΑΝΩΝΥΜΗ ΕΤΑΙΡΕΙΑ", true, CompanyTax, "ΑΘΗΝΑ"), (company.Name, company.EntityLabel, company.TaxId, company.Details.BirthPlace));
+        Assert.Equal(("ΔΟΚΙΜΑΣΤΙΚΗ ΑΝΩΝΥΜΗ ΕΤΑΙΡΕΙΑ", true, CompanyTax, "ΑΘΗΝΑ", "ΑΝΩΝΥΜΗ ΕΤΑΙΡΕΙΑ"),
+            (company.Name, company.EntityLabel, company.TaxId, company.Details.BirthPlace, company.EntityTypeText));
     }
 
     [Fact]
@@ -343,7 +632,20 @@ public class CadastreRecordsV2ImporterTests
         Assert.False(DescriptiveExtractPdf.Read(Encoding.ASCII.GetBytes("%PDF-1.4 not really a pdf")).Readable);
     }
 
-    /// <summary>A real PDF (made here, made-up text) through PdfPig: labels and values drawn apart on one line become one line.</summary>
+    [Theory]
+    [InlineData("ΜΕ ΤΙΤΛΟ ΚΤΗΣΗΣ ΤΟ ΥΠ . ΑΡΙΘΜ . 123 / 1-2-1975 ΣΥΜΒΟΛΑΙΟ ΑΓΟΡΑΠΩΛΗΣΙΑΣ ΤΗΣ ΣΥΜΒΟΛΑΙΟΓΡΑΦΟΥ ΔΟΚΙΜΙΟΥ ΕΛΕΝΗΣ ΔΟΚΙΜΗ " +
+                "ΠΟΥ ΜΕΤΑΓΡΑΦΗΚΕ ΣΤΟ ΥΠΟΘΗΚΟΦΥΛΑΚΕΙΟΥ ΔΟΚΙΜΙΟΥ ΣΕ ΤΟΜΟ 9 ΑΡΙΘΜΟ 87", "123", "ΣΥΜΒΟΛΑΙΟ ΑΓΟΡΑΠΩΛΗΣΙΑΣ", "ΕΛΕΝΗΣ ΔΟΚΙΜΗ", "9", "87")]
+    [InlineData("ΤΟ ΥΠ'ΑΡΙΘΜ. 45/03/04/1990 ΣΥΜΒΟΛΑΙΟ ΓΟΝΙΚΗΣ ΠΑΡΟΧΗΣ ΤΟΥ ΣΥΜΒΟΛΑΙΟΓΡΑΦΟΥ ΔΟΚΙΜΙΟΥ ΠΕΤΡΟΥ ΔΟΚΙΜΟΥ, ΤΟΜΟΣ 10 ΑΡ. 11",
+                "45", "ΣΥΜΒΟΛΑΙΟ ΓΟΝΙΚΗΣ ΠΑΡΟΧΗΣ", "ΠΕΤΡΟΥ ΔΟΚΙΜΟΥ", "10", "11")]
+    public void A_cited_title_gives_its_deed_notary_volume_and_number(string text, string deed, string kind, string notary, string volume, string number)
+    {
+        var c = Assert.Single(DescriptiveExtractPdf.Citations(text));
+        Assert.Equal((deed, kind, notary, "ΔΟΚΙΜΙΟΥ", volume, number), (c.DeedNo, c.KindText, c.NotaryName, c.NotaryTown, c.Volume, c.EntryNumber));
+        Assert.NotNull(c.DeedDate);
+        Assert.Empty(DescriptiveExtractPdf.Citations("ΧΩΡΙΣ ΤΙΤΛΟΥΣ"));
+    }
+
+    /// <summary>A real PDF (made here, made-up text) through PdfPig: labels and values drawn apart on one line, the KAEK under its label.</summary>
     [Fact]
     public void A_descriptive_extract_PDF_is_read_from_its_text_layer()
     {
@@ -354,25 +656,29 @@ public class CadastreRecordsV2ImporterTests
         var b = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
         var f = b.AddTrueTypeFont(File.ReadAllBytes(fontPath));
         var page = b.AddPage(595, 842);
-        var y = 800.0;
-        void Line(string label, string? value = null)
-        {
-            page.AddText(label, 10, new UglyToad.PdfPig.Core.PdfPoint(40, y), f);
-            if (value is not null) page.AddText(value, 10, new UglyToad.PdfPig.Core.PdfPoint(260, y), f);
-            y -= 16;
-        }
+        void Text(double x, double y, string text, double size = 7) => page.AddText(text, size, new UglyToad.PdfPig.Core.PdfPoint(x, y), f);
 
-        Line("ΚΑΕΚ", "99 000 00 00 001 / 0 / 0");
-        Line("ΑΠΟΣΠΑΣΜΑ ΠΕΡΙΓΡΑΦΙΚΗΣ ΒΑΣΗΣ");
-        Line("ΓΕΩΤΕΜΑΧΙΟ");
-        Line("ΕΜΒΑΔΟΝ", "1.198,20");
-        Line("ΠΑΡΑΤΗΡΗΣΕΙΣ", "Ο.Τ. 18");
-        page.AddText("Ε", 48, new UglyToad.PdfPig.Core.PdfPoint(300, 700), f); // a watermark letter
+        Text(24, 767, "ΚΤΗΜΑΤΟΛΟΓΙΚΟ ΓΡΑΦΕΙΟ ΔΟΚΙΜΩΝ");
+        Text(372, 767, "ΚΑΕΚ");
+        Text(372, 749.8, "99 000 00 00 001 / 0 / 0");
+        Text(207, 719, "ΑΠΟΣΠΑΣΜΑ ΠΕΡΙΓΡΑΦΙΚΗΣ ΒΑΣΗΣ");
+        Text(247, 640, "ΓΕΩΤΕΜΑΧΙΟ");
+        Text(24, 598, "ΕΜΒΑΔΟΝ ΤΙΤΛΟΥ:");
+        Text(336, 598, "ΕΜΒΑΔΟΝ:");
+        Text(480, 598, "1.198,20 τ.μ.");
+        Text(22, 553, "ΠΑΡΑΤΗΡΗΣΕΙΣ:");
+        Text(232, 553, "Ο.Τ. 18");
+        Text(265, 492, "ΠΑΡΑΠΟΜΠΕΣ");
+        Text(22, 477, "ΓΕΩΤΕΜΑΧΙΟ : 990000000201/0/0");
+        Text(300, 700, "Ε", 48); // a watermark letter
+        Text(387, 34, "ΗΜΕΡΟΜΗΝΙΑ ΕΚΤΥΠΩΣΗΣ: 15/11/2026");
 
         var x = DescriptiveExtractPdf.Read(b.Build());
 
         Assert.True(x.Readable);
-        Assert.Equal(("990000000001/0/0", 1198.20m, "18"), (x.Kaek, x.MeasuredAreaSqm!.Value, x.OtText));
+        Assert.Equal(("990000000001/0/0", 1198.20m, "18", "ΔΟΚΙΜΩΝ"), (x.Kaek, x.MeasuredAreaSqm!.Value, x.OtText, x.OfficeText));
+        Assert.Equal(new[] { "990000000201/0/0" }, x.RelatedKaeks);
+        Assert.Equal(new DateOnly(2026, 11, 15), x.PrintedDate);
     }
 
     [Theory]
@@ -391,13 +697,21 @@ public class CadastreRecordsV2ImporterTests
     // ---- the spatial extract (KD) ---------------------------------------------------------------------------------------
 
     [Fact]
-    public void The_diagram_gives_its_header_and_the_neighbours_written_as_text()
+    public void The_diagram_gives_its_header_its_area_scale_and_dates()
     {
-        var d = SpatialExtractPdf.Parse(Lines(Diagram));
+        var d = SpatialExtractPdf.Parse(Diagram());
 
         Assert.True(d.Readable);
-        Assert.Equal((Kaek, "ΔΟΚΙΜΩΝ", "ΔΟΚΙΜΩΝ", "ΔΗΜΟΣ ΔΟΚΙΜΩΝ", "6411/7"), (d.Kaek, d.OfficeText, d.Prefecture, d.Municipality, d.MapSheet));
-        Assert.Equal(new[] { "990000000002", "990000000003" }, d.Neighbours); // its own KAEK left out
+        Assert.Equal((Kaek + "/0/0", "ΔΟΚΙΜΩΝ", "ΔΟΚΙΜΩΝ", "ΔΗΜΟΣ ΔΟΚΙΜΩΝ", "1:5000 6411-12345 / 1:1000 6411-12346"),
+            (d.Kaek, d.OfficeText, d.Prefecture, d.Municipality, d.MapSheet));
+        Assert.Equal((1198m, "1:2500"), (d.AreaSqm!.Value, d.Scale));
+        Assert.Equal((new DateOnly(2016, 9, 1), new DateOnly(2021, 7, 20), new DateOnly(2026, 11, 15)),
+            (d.TransitionDate!.Value, d.LastGeometryChangeDate!.Value, d.PrintedDate!.Value));
+
+        // The other wording seen (ΦΥΛΛΟ ΧΑΡΤΟΥ, ΚΑΕΚ, "ΚΤΗΜΑΤΟΛΟΓΙΚΟ ΓΡΑΦΕΙΟ:"), one line each.
+        var older = SpatialExtractPdf.Parse(Lines("ΑΠΟΣΠΑΣΜΑ ΚΤΗΜΑΤΟΛΟΓΙΚΟΥ ΔΙΑΓΡΑΜΜΑΤΟΣ", "ΚΤΗΜΑΤΟΛΟΓΙΚΟ ΓΡΑΦΕΙΟ: ΔΟΚΙΜΩΝ",
+            "ΝΟΜΟΣ: ΔΟΚΙΜΩΝ ΟΤΑ: ΔΗΜΟΣ ΔΟΚΙΜΩΝ", "ΦΥΛΛΟ ΧΑΡΤΟΥ: 6411/7 ΚΑΕΚ: " + Kaek, "ΥΠΟΜΝΗΜΑ ΚΛΙΜΑΚΑ 1 : 1000"));
+        Assert.Equal((Kaek, "ΔΟΚΙΜΩΝ", "6411/7", "1:1000"), (older.Kaek, older.OfficeText, older.MapSheet, older.Scale));
         Assert.False(SpatialExtractPdf.Parse(Lines("ΟΔΟΣ 38", "990000000002")).Readable); // a drawing without its heading
     }
 
@@ -448,8 +762,8 @@ public class CadastreRecordsV2ImporterTests
                 ? Owner(PersonTax, "ΑΓΟΡΑΣΤΟΠΟΥΛΟΥ", "ΕΛΕΝΗ", "ΝΙΚΟΛΑΟΣ", "1 / 1")
                 : Owner(CompanyTax, "ΔΟΚΙΜΑΣΤΙΚΗ ΑΝΩΝΥΜΗ ΕΤΑΙΡΕΙΑ", "", "", "1 / 1");
             var docs = h == 0
-                ? Doc("↳ 5413/2024 ΔΟΚΙΜΩΝ (ΠΕΡΙΛΗΨΗ ΕΓΓΡΑΠΤΕΑΣ ΠΡΑΞΗΣ)", "a3", 0) + Doc("↳ 5414/2024 ΔΟΚΙΜΩΝ (ΠΕΡΙΛΗΨΗ ΕΓΓΡΑΠΤΕΑΣ ΠΡΑΞΗΣ)", "a4", 0) +
-                  Doc("↳ 5413/2024 ΔΟΚΙΜΩΝ (ΑΙΤΗΣΗ ΚΑΤΑΧΩΡΙΣΗΣ)", "a5", 0) + Doc("ΣΥΜΒΟΛΑΙΟΓΡΑΦΙΚΟ ΕΓΓΡΑΦΟ 9009 - 25-07-1898", "f1", 0)
+                ? Doc("↳ 9101/2024 ΔΟΚΙΜΩΝ (ΠΕΡΙΛΗΨΗ ΕΓΓΡΑΠΤΕΑΣ ΠΡΑΞΗΣ)", "a3", 0) + Doc("↳ 9102/2024 ΔΟΚΙΜΩΝ (ΠΕΡΙΛΗΨΗ ΕΓΓΡΑΠΤΕΑΣ ΠΡΑΞΗΣ)", "a4", 0) +
+                  Doc("↳ 9101/2024 ΔΟΚΙΜΩΝ (ΑΙΤΗΣΗ ΚΑΤΑΧΩΡΙΣΗΣ)", "a5", 0) + Doc("ΣΥΜΒΟΛΑΙΟΓΡΑΦΙΚΟ ΕΓΓΡΑΦΟ 9009 - 25-07-1898", "f1", 0)
                 : Doc($"↳ 31/2024 ΔΟΚΙΜΩΝ (ΠΕΡΙΛΗΨΗ ΕΓΓΡΑΠΤΕΑΣ ΠΡΑΞΗΣ)", "a1", h);
             site.Html("GET", $"/Professionals/Inquiry/Main/viewResults/{Kaek}-0-{h}?p=1", RecordPage(owners, docs, ExtractForm(h)));
             site.Pdf("POST", ShowDocs, $"ShowKF={Kaek}-0-{h}", "kf" + h);
@@ -459,7 +773,7 @@ public class CadastreRecordsV2ImporterTests
         site.Pdf("GET", Scans("a3", 0), null, "auction");
         site.Pdf("GET", Scans("a4", 0), null, "never-read");
         site.Pdf("GET", Scans("a1", 1), null, "flat-sale");
-        var fetcher = new CadastreFetcher(new GuardedCadastreSite(site, new Pacer()),
+        var fetcher = new CadastreFetcher(new GuardedCadastreSite(site, new Pacer(), TestLocation.Allowed()),
             readSummary: b => Encoding.ASCII.GetString(b) switch
             {
                 "%PDF-auction" => SummaryPdf.Parse(Lines(AuctionSummary)),
@@ -470,10 +784,10 @@ public class CadastreRecordsV2ImporterTests
             },
             readExtract: b => !readableExtracts ? DescriptiveExtractData.Unreadable : Encoding.ASCII.GetString(b) switch
             {
-                "%PDF-kf0" => DescriptiveExtractPdf.Parse(Lines(PlotExtract)),
-                var kf => DescriptiveExtractPdf.Parse(Lines(FlatExtract(int.Parse(kf["%PDF-kf".Length..])))),
+                "%PDF-kf0" => DescriptiveExtractPdf.Parse(PlotExtract()),
+                var kf => DescriptiveExtractPdf.Parse(FlatExtract(int.Parse(kf["%PDF-kf".Length..]))),
             },
-            readDiagram: b => Encoding.ASCII.GetString(b) == "%PDF-kd" ? SpatialExtractPdf.Parse(Lines(Diagram)) : throw new InvalidOperationException("unexpected diagram"));
+            readDiagram: b => Encoding.ASCII.GetString(b) == "%PDF-kd" ? SpatialExtractPdf.Parse(Diagram()) : throw new InvalidOperationException("unexpected diagram"));
         return (site, fetcher);
     }
 
@@ -485,13 +799,16 @@ public class CadastreRecordsV2ImporterTests
         var got = await fetcher.FetchAsync(Kaek, default);
 
         Assert.Equal(new[] { Search, Record(0), Kf(0), Kd(0), "GET " + Scans("a3", 0) }, site.Sent);
-        Assert.Equal(new[] { (DocumentKind.DescriptiveExtract, (string?)null), (DocumentKind.SpatialExtract, null), (DocumentKind.Summary, "5413") },
+        Assert.Equal(new[] { (DocumentKind.DescriptiveExtract, (string?)null), (DocumentKind.SpatialExtract, null), (DocumentKind.Summary, "9101") },
             got.Documents.Select(d => (d.Kind, d.RegNo)));
         Assert.All(got.Documents, d => Assert.Equal((0, 0), (d.UnitV, d.UnitH)));
 
         var unit = Assert.Single(got.Record.Units);
-        Assert.Equal((1198.20m, "18", ExtractStatus.Read, "ΓΕΩΤΕΜΑΧΙΟ", "6411/7"), (unit.MeasuredAreaSqm!.Value, unit.OtText, unit.ExtractStatus, unit.PropertyKind, unit.MapSheet));
-        Assert.Equal("990000000002 990000000003", unit.NeighbourKaeks);
+        Assert.Equal((1198.20m, "18", ExtractStatus.Read, "ΓΕΩΤΕΜΑΧΙΟ", "1:5000 6411-12345 / 1:1000 6411-12346"),
+            (unit.MeasuredAreaSqm!.Value, unit.OtText, unit.ExtractStatus, unit.PropertyKind, unit.MapSheet));
+        Assert.Null(unit.RelatedKaeks); // the diagram's neighbours are not in its text; this extract has no ΠΑΡΑΠΟΜΠΕΣ
+        Assert.Equal((1198m, "1:2500", new DateOnly(2021, 7, 20), 1200.00m), (unit.DiagramAreaSqm!.Value, unit.DiagramScale, unit.LastGeometryChangeDate!.Value, unit.InitialAreaSqm!.Value));
+        Assert.Equal(("Later", 1198.20m), (unit.AreaChanges[0].Kind, unit.AreaChanges[0].AreaSqm!.Value));
         Assert.Equal(1200.50m, unit.TitleAreaSqm);
 
         // The owner: the record page's row, filled from the extract (parents, birth, ID card, address) - nothing dropped.
@@ -503,7 +820,7 @@ public class CadastreRecordsV2ImporterTests
 
         // The price and objective value from the summary; the extract's registrations kept as Extract acts.
         var auction = Assert.Single(unit.Acts, a => a.Source == ActSource.Summary && a.ActTypeCode == ActType.Auction);
-        Assert.Equal((318000m, 300000m, "5413", 2024), (auction.TransactionValue!.Value, auction.ObjectiveValue!.Value, auction.RegNo, auction.RegYear!.Value));
+        Assert.Equal((318000m, 300000m, "9101", 2024), (auction.TransactionValue!.Value, auction.ObjectiveValue!.Value, auction.RegNo, auction.RegYear!.Value));
         var fromExtract = unit.Acts.Where(a => a.Source == ActSource.Extract).ToList();
         Assert.Equal(3, fromExtract.Count);
         Assert.Equal((ExtractSection.Later, new DateOnly(2024, 7, 18)), (fromExtract[1].Section, fromExtract[1].RegDate!.Value));
@@ -539,7 +856,7 @@ public class CadastreRecordsV2ImporterTests
     public async Task An_unreadable_extract_falls_back_to_the_newest_summaries_until_a_sale()
     {
         var (site, fetcher) = Kaek_(new[] { 0 }, readableExtracts: false);
-        // V1's way: newest first is 5414 (not a sale), then 5413 (the auction).
+        // V1's way: newest first is 9102 (not a sale), then 9101 (the auction).
         site.Pdf("GET", Scans("a4", 0), null, "auction");
 
         var got = await fetcher.FetchAsync(Kaek, default);
@@ -560,7 +877,7 @@ public class CadastreRecordsV2ImporterTests
         var site = new FakeSite();
         site.Html("POST", "/Professionals/Inquiry/Main/FetchEstates", "<div id=\"GridEstates\">Δεν βρέθηκαν εγγραφές</div>");
 
-        var got = await new CadastreFetcher(new GuardedCadastreSite(site, new Pacer())).FetchAsync(Kaek, default);
+        var got = await new CadastreFetcher(new GuardedCadastreSite(site, new Pacer(), TestLocation.Allowed())).FetchAsync(Kaek, default);
 
         Assert.Equal((CadastreStatus.NotOperating, 0), (got.Record.Status, got.Record.Units.Count));
         Assert.Equal(new[] { Search }, site.Sent);
@@ -581,8 +898,8 @@ public class CadastreRecordsV2ImporterTests
                     "<html><body>Δεν έχετε ενεργοποιήσει τη λειτουργία χρέωσης</body></html>", null);
                 break;
             case "other-kaek": // the extract is about another property
-                fetcher = new CadastreFetcher(new GuardedCadastreSite(site, new Pacer()),
-                    readExtract: _ => DescriptiveExtractPdf.Parse(Lines(PlotExtract.Select(l => l.Replace("99 000 00 00 001 / 0 / 0", "99 000 00 00 077 / 0 / 0")).ToArray())));
+                fetcher = new CadastreFetcher(new GuardedCadastreSite(site, new Pacer(), TestLocation.Allowed()),
+                    readExtract: _ => DescriptiveExtractPdf.Parse(PlotExtract().Select(s => s with { Text = s.Text.Replace("99 000 00 00 001 / 0 / 0", "99 000 00 00 077 / 0 / 0") }).ToList()));
                 break;
             default:
                 site.Html("GET", $"/Professionals/Inquiry/Main/viewResults/{Kaek}-0-0?p=1",
@@ -617,10 +934,10 @@ public class CadastreRecordsV2ImporterTests
         var (site, _) = Kaek_(new[] { 0, 1 });
         var sink = new CadastreRecordsImporterTests.Sink();
         var folder = TempFolder();
-        var run = new RecordsRun(new GuardedCadastreSite(site, new Pacer()), sink, new Panel(), TextWriter.Null, folder,
+        var run = new RecordsRun(new GuardedCadastreSite(site, new Pacer(), TestLocation.Allowed()), TestLocation.Allowed(), sink, new Panel(), TextWriter.Null, folder,
             readSummary: b => Encoding.ASCII.GetString(b) == "%PDF-auction" ? SummaryPdf.Parse(Lines(AuctionSummary)) : throw new InvalidOperationException(),
-            readExtract: b => Encoding.ASCII.GetString(b) == "%PDF-kf0" ? DescriptiveExtractPdf.Parse(Lines(PlotExtract)) : DescriptiveExtractPdf.Parse(Lines(FlatExtract(1))),
-            readDiagram: _ => SpatialExtractPdf.Parse(Lines(Diagram)));
+            readExtract: b => Encoding.ASCII.GetString(b) == "%PDF-kf0" ? DescriptiveExtractPdf.Parse(PlotExtract()) : DescriptiveExtractPdf.Parse(FlatExtract(1)),
+            readDiagram: _ => SpatialExtractPdf.Parse(Diagram()));
 
         var summary = await run.RunAsync(new[] { Kaek }, default);
 
@@ -642,9 +959,9 @@ public class CadastreRecordsV2ImporterTests
     {
         var (site, _) = Kaek_(new[] { 0 });
         var sink = new CadastreRecordsImporterTests.Sink { RefuseUpload = "HTTP 503: File storage is not configured." };
-        var run = new RecordsRun(new GuardedCadastreSite(site, new Pacer()), sink, new Panel(), TextWriter.Null, TempFolder(),
-            readSummary: _ => SummaryPdf.Parse(Lines(AuctionSummary)), readExtract: _ => DescriptiveExtractPdf.Parse(Lines(PlotExtract)),
-            readDiagram: _ => SpatialExtractPdf.Parse(Lines(Diagram)));
+        var run = new RecordsRun(new GuardedCadastreSite(site, new Pacer(), TestLocation.Allowed()), TestLocation.Allowed(), sink, new Panel(), TextWriter.Null, TempFolder(),
+            readSummary: _ => SummaryPdf.Parse(Lines(AuctionSummary)), readExtract: _ => DescriptiveExtractPdf.Parse(PlotExtract()),
+            readDiagram: _ => SpatialExtractPdf.Parse(Diagram()));
 
         var summary = await run.RunAsync(new[] { Kaek, "990000000002" }, default);
 

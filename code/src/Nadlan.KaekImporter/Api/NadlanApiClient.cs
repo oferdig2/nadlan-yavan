@@ -74,6 +74,18 @@ public sealed class NadlanApiClient : IDisposable
         await GetJsonAsync<AreaKaeks>(FormattableString.Invariant($"api/cadastre/kaeks?areaId={areaId}"), ct);
 
     /// <summary>
+    /// Where GreekPlot's server places this PC (its own GeoLite2 files) and whether the Cadastre's documents site may be used
+    /// from here (owner, 2026-11-29: only from Greece). Admin only. A reply without "allowed": true is a refusal.
+    /// </summary>
+    public async Task<Cadastre.CadastreLocationAnswer> GetCadastreLocationAsync(CancellationToken ct)
+    {
+        var dto = await GetJsonAsync<LocationDto>("api/cadastre/location", ct);
+        return new Cadastre.CadastreLocationAnswer(dto.Country, dto.Allowed == true, dto.Reason);
+    }
+
+    private sealed record LocationDto(string? Country, bool? Allowed, string? Reason);
+
+    /// <summary>
     /// Saves one KAEK's record (a new snapshot; the older ones are kept). The reply names each unit's row, which the documents
     /// are stored against (a V1 server names none).
     /// </summary>
@@ -138,7 +150,8 @@ public sealed class NadlanApiClient : IDisposable
         {
             var text = await response.Content.ReadAsStringAsync(CancellationToken.None);
             if (response.IsSuccessStatusCode) return (null, text);
-            if (IsRefused(response.StatusCode)) TokenRejected?.Invoke();
+            // "Only from Greece" (403 CADASTRE_ONLY_FROM_GREECE) is about where this PC is, not about the token.
+            if (IsRefused(response.StatusCode) && ParseError(text)?.Error != "CADASTRE_ONLY_FROM_GREECE") TokenRejected?.Invoke();
             if (response.StatusCode == HttpStatusCode.NotFound && ParseError(text) is null)
             {
                 return ("HTTP 404: this GreekPlot server has no Cadastre records or documents yet (it needs the update with database changes 031 and 035).", "");

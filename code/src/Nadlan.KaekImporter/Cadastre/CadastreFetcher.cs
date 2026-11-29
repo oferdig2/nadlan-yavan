@@ -200,23 +200,34 @@ public sealed class CadastreFetcher(ICadastreSite site, Action<string>? progress
         SummaryParty? PartyFor(string name) =>
             parties.Where(p => Key(p.Name) == Key(name)).OrderByDescending(p => p.Address is not null).FirstOrDefault();
 
-        // The extract's persons, newest registration first: the newest says most about who owns it now.
-        var extractPersons = (extract?.Entries ?? Array.Empty<ExtractEntry>())
-            .OrderByDescending(e => e.RegDate ?? e.DeedDate ?? DateOnly.MinValue)
-            .SelectMany(e => e.Persons.Select(p => (Entry: e, Person: p))).ToList();
-        ExtractPerson? ExtractFor(string name) => extractPersons.Where(x => Key(x.Person.Name) == Key(name))
-            .OrderByDescending(x => x.Person.Role == PartyRole.Acquirer).Select(x => x.Person).FirstOrDefault();
+        // The extract's persons: first who holds it by the extract's history (initial, corrections, transfers - brief Fixes §2.3),
+        // then everyone else, newest registration first; a person who gained the right before one who lost it.
+        var entries = extract is { Readable: true } ? extract.Entries : Array.Empty<ExtractEntry>();
+        var holders = extract is { Readable: true } ? extract.CurrentHolders() : Array.Empty<ExtractPerson>();
+        var extractPersons = holders.Select(p => (Entry: entries.FirstOrDefault(e => e.Persons.Contains(p)), Person: p))
+            .Concat(entries.OrderByDescending(e => e.RegDate ?? e.DeedDate ?? DateOnly.MinValue)
+                .SelectMany(e => e.Persons.OrderByDescending(p => p.Role is PartyRole.Acquirer or PartyRole.Added or PartyRole.Applicant)
+                    .Select(p => (Entry: (ExtractEntry?)e, Person: p))))
+            .ToList();
+        ExtractPerson? ExtractFor(string name, string? taxId) =>
+            (taxId is null ? null : extractPersons.FirstOrDefault(x => x.Person.TaxId == taxId).Person)
+            ?? extractPersons.FirstOrDefault(x => Key(x.Person.Name) == Key(name)).Person;
 
+        // "Τρέχοντες Κύριοι" on the record page wins for who owns (brief Fixes §2.3); only when it lists nobody do the extract's
+        // current holders stand in.
+        var rows = record.Owners.Count > 0
+            ? record.Owners
+            : holders.Select(h => new OwnerRow(h.Name, "", h.Details.FatherName ?? "", h.ShareText, h.TaxId)).ToList();
         var owners = new List<CadastreOwnerDto>();
-        foreach (var row in record.Owners)
+        foreach (var row in rows)
         {
             var party = PartyFor(row.Name);
-            var fromExtract = ExtractFor(row.Name);
+            var fromExtract = ExtractFor(row.Name, row.TaxId);
             var marked = party?.MarkedEntity == true || fromExtract?.EntityLabel == true ? true : party?.MarkedEntity;
             var kind = LegalEntityRule.Decide(row.Surname, row.NoPersonNames, marked);
             // A block for the same name that shows a person's names overrules the record page.
             if (kind == PartyKind.LegalEntity && (party is { NoPersonNames: false } || fromExtract is { NoPersonNames: false })) kind = PartyKind.Person;
-            var details = new PersonDetailsDto(Source: PersonSource.RecordPage,
+            var details = new PersonDetailsDto(Source: record.Owners.Count > 0 ? PersonSource.RecordPage : PersonSource.DescriptiveExtract,
                     FatherName: CadastreText.Cap(row.FatherName, 200), RightType: CadastreText.RightType(fromExtract is null ? null : RightOf(extractPersons, fromExtract)))
                 .Fill(fromExtract?.Details).Fill(party?.Details);
             owners.Add(new CadastreOwnerDto(
@@ -229,7 +240,7 @@ public sealed class CadastreFetcher(ICadastreSite site, Action<string>? progress
         var acts = new List<CadastreActDto>();
 
         // The extract's registrations (no price, unless the extract shows one).
-        foreach (var e in extract?.Entries ?? Array.Empty<ExtractEntry>())
+        foreach (var e in entries)
         {
             var dtoParties = e.Persons.Select(p =>
             {
@@ -242,7 +253,10 @@ public sealed class CadastreFetcher(ICadastreSite site, Action<string>? progress
                 e.Price, e.ObjectiveValue, null, dtoParties)
             {
                 RegDate = e.RegDate, Section = e.Section, RightText = e.RightText, DocumentText = e.DocumentText, IssuerText = e.IssuerText,
-                RegStatusText = e.RegStatusText,
+                RegStatusText = e.RegStatusText, FinalDate = e.FinalDate, HeadingText = e.HeadingText, ResultText = e.ResultText,
+                RemarksText = e.RemarksText, CauseText = e.CauseText,
+                Citations = e.Citations.Select(c => new CadastreCitationDto(c.DeedNo, c.DeedDate, c.KindText, c.NotaryName, c.NotaryTown,
+                    c.RegistryOffice, c.Volume, c.EntryNumber)).ToList(),
             });
         }
 
@@ -289,11 +303,22 @@ public sealed class CadastreFetcher(ICadastreSite site, Action<string>? progress
             PropertyKind = CadastreText.Cap(extract?.PropertyKind, 60),
             OfficeText = CadastreText.Cap(extract?.OfficeText ?? diagram?.OfficeText, 200),
             MapSheet = diagram?.MapSheet,
-            // At most 150 (× 13 characters fit the column).
-            NeighbourKaeks = diagram is { Neighbours.Count: > 0 } ? string.Join(' ', diagram.Neighbours.Take(150)) : null,
+            // ΠΑΡΑΠΟΜΠΕΣ, at most 100 (× 19 characters fit the column).
+            RelatedKaeks = extract is { RelatedKaeks.Count: > 0 } ? string.Join(' ', extract.RelatedKaeks.Take(100)) : null,
+            InitialAreaSqm = extract?.InitialAreaSqm,
+            InitialTitleAreaSqm = extract?.InitialTitleAreaSqm,
+            AreaChanges = (extract?.AreaHistory ?? Array.Empty<AreaChange>()).Where(a => a.Kind != AreaChangeKind.Initial)
+                .Select(a => new CadastreAreaChangeDto(a.Kind, a.AreaSqm, a.TitleAreaSqm, a.RegNo, a.RegDate, a.Office, a.RegStatusText, a.FinalDate,
+                    a.ActText, a.DocumentText, a.RemarksText)).ToList(),
+            ExtractPrintedDate = extract?.PrintedDate,
+            DiagramAreaSqm = diagram?.AreaSqm,
+            DiagramScale = diagram?.Scale,
+            TransitionDate = diagram?.TransitionDate,
+            LastGeometryChangeDate = diagram?.LastGeometryChangeDate,
+            DiagramPrintedDate = diagram?.PrintedDate,
         };
     }
 
-    private static string? RightOf(IEnumerable<(ExtractEntry Entry, ExtractPerson Person)> persons, ExtractPerson p) =>
+    private static string? RightOf(IEnumerable<(ExtractEntry? Entry, ExtractPerson Person)> persons, ExtractPerson p) =>
         persons.FirstOrDefault(x => ReferenceEquals(x.Person, p)).Entry?.RightText;
 }

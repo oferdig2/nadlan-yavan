@@ -24,7 +24,7 @@ public static partial class CadastreText
         return Spaces().Replace(sb.ToString(), " ").Trim();
     }
 
-    private static char Fold(char c) => c switch
+    internal static char Fold(char c) => c switch
     {
         'Α' => 'A', 'Β' => 'B', 'Ε' => 'E', 'Ζ' => 'Z', 'Η' => 'H', 'Ι' => 'I', 'Κ' => 'K',
         'Μ' => 'M', 'Ν' => 'N', 'Ο' => 'O', 'Ρ' => 'P', 'Τ' => 'T', 'Υ' => 'Y', 'Χ' => 'X',

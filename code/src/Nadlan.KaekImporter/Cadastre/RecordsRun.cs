@@ -62,8 +62,10 @@ public sealed record RecordsProgress(int Done, int Total, string? Current, int O
 /// site stops it. Each KAEK is saved to GreekPlot as soon as it is read, its PDFs stored with it, and logged locally (KAEK, time,
 /// result - no names).
 /// </summary>
+/// <param name="location">Only from Greece (owner, 2026-11-29): asked again before every KAEK; a refusal stops the run.</param>
 /// <param name="unitCap">Units read per KAEK (default 10); null = all.</param>
-public sealed class RecordsRun(ICadastreSite site, IRecordsSink sink, IRecordsPanel panel, TextWriter console, string? logFolder = null,
+public sealed class RecordsRun(ICadastreSite site, CadastreLocationGate location, IRecordsSink sink, IRecordsPanel panel, TextWriter console,
+    string? logFolder = null,
     Func<byte[], SummaryData>? readSummary = null, int? unitCap = CadastreFetcher.DefaultUnitCap,
     Func<byte[], DescriptiveExtractData>? readExtract = null, Func<byte[], SpatialExtractData>? readDiagram = null)
 {
@@ -87,6 +89,14 @@ public sealed class RecordsRun(ICadastreSite site, IRecordsSink sink, IRecordsPa
                 await panel.StatusAsync($"KAEK {done + 1} of {kaeks.Count}: {kaek} (one request every 20-30 s)");
                 await panel.ProgressAsync(new RecordsProgress(done, kaeks.Count, kaek, owners, sales, lastPrice, notOperating, errors, documents));
 
+                // Where is this PC now? One GreekPlot call before every KAEK: it catches a VPN switched on mid-run.
+                var where = await location.CheckAsync(ct);
+                if (!where.Allowed)
+                {
+                    Log(kaek, "Refused", null, where.Reason);
+                    throw new CadastreNotFromGreeceException(where.Reason ?? "Not confirmed to be in Greece.");
+                }
+
                 KaekFetch fetched;
                 try
                 {
@@ -103,6 +113,12 @@ public sealed class RecordsRun(ICadastreSite site, IRecordsSink sink, IRecordsPa
                 }
                 catch (CadastreBlockedException)
                 {
+                    throw;
+                }
+                catch (CadastreNotFromGreeceException ex)
+                {
+                    // The gate refused a request mid-KAEK (the answer went stale and GreekPlot now says no): stop, save nothing.
+                    Log(kaek, "Refused", null, ex.Message);
                     throw;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -177,7 +193,7 @@ public sealed class RecordsRun(ICadastreSite site, IRecordsSink sink, IRecordsPa
         {
             summary = $"Stopped: {done} of {kaeks.Count} KAEK(s) saved.";
         }
-        catch (Exception ex) when (ex is CadastreTroubleException or CadastreBlockedException or RecordsSinkException)
+        catch (Exception ex) when (ex is CadastreTroubleException or CadastreBlockedException or RecordsSinkException or CadastreNotFromGreeceException)
         {
             console.WriteLine("Records run stopped: " + ex.Message);
             await panel.LogAsync(ex.Message, "err");

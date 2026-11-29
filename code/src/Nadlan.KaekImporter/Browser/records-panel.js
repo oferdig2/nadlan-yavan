@@ -2,7 +2,7 @@
 // "Inspect KAEK" in the polygon panel. Draws the records panel ("owners & sales"); all the work happens in the .NET tool, which
 // sends the requests from this tab (the lawyer's own session, signed in by hand) and calls window.NadlanRecords.*.
 // The tool exposes (Playwright): nadlanRecordsState() -> { areas, userName, isAdmin, offline, needsConnect, running, status,
-// progress }, nadlanRecordsSignedIn(bool), nadlanRecordsStart(json) -> "" or why not, nadlanRecordsStop().
+// progress, location }, nadlanRecordsSignedIn(bool), nadlanRecordsStart(json) -> "" or why not, nadlanRecordsStop().
 // This script never sends a request to the site itself and never reads the page on screen except to see whether the
 // lawyer is signed in (the Logout link). Drivable from a --debug-port session: NadlanRecords.start({ kaeks: "..." }) or
 // NadlanRecords.start({ areaId: 12 }) (add unitCap: "all" for every unit), NadlanRecords.stop(), NadlanRecords.state(), NadlanRecords.logLines().
@@ -84,7 +84,7 @@
       "<div class=\"status\" id=\"nadlan-rec-status\"></div>" +
       "<div class=\"counts\" id=\"nadlan-rec-counts\"></div>" +
       "<div id=\"nadlan-rec-log\"></div>" +
-      "<footer>Run it only on the PC in Greece (the lawyer's terms). One request to the site every 20-30 s, one KAEK at a time. " +
+      "<footer>Runs only from the PC in Greece (the lawyer's terms; GreekPlot checks where this PC is before every KAEK). One request to the site every 20-30 s, one KAEK at a time. " +
         "Per KAEK: the search, each unit's record page and descriptive extract, the diagram once, and the last sale's summary " +
         "(about 5 requests, 2-2.5 minutes for a plot; a building costs 2 per unit more). The extracts and that summary are stored in GreekPlot (Admins only). Don't use this tab during a run; " +
         "closing the map tab closes the importer. Owners as listed by the Cadastre, updated weekly. For research, not legal use.</footer>" +
@@ -150,6 +150,8 @@
     if (state.offline) { return "Offline - " + state.offline + " Records can only be kept in GreekPlot."; }
     if (state.needsConnect) { return "The importer is not connected to GreekPlot: use \"Connect to GreekPlot\" in the map tab's panel."; }
     if (state.userName && !state.isAdmin) { return "Connected as " + state.userName + ", who is not an Admin: only Admins can research owners and sales."; }
+    // Only from the PC in Greece (owner, 2026-11-29); the tool asks GreekPlot again at Start and before every KAEK anyway.
+    if (state.location && state.location.allowed === false) { return "Only from the PC in Greece. " + (state.location.reason || ""); }
     return null;
   }
 

@@ -41,6 +41,8 @@ public static class ActSource
 public static class ExtractSection
 {
     public const string Initial = "Initial";     // ΑΡΧΙΚΕΣ ΕΓΓΡΑΦΕΣ
+    public const string Correction = "Correction"; // ΔΙΟΡΘΩΣΕΙΣ ΑΡΧΙΚΗΣ ΕΓΓΡΑΦΗΣ (a correction of the initial registrations)
+    public const string Procedural = "Procedural"; // ΕΓΓΡΑΠΤΕΕΣ ΔΙΑΔΙΚΑΣΤΙΚΕΣ ΠΡΑΞΕΙΣ (applications, decisions)
     public const string Later = "Later";         // ΜΕΤΑΓΕΝΕΣΤΕΡΕΣ ΕΓΓΡΑΦΕΣ
     public const string Servitude = "Servitude"; // ΔΟΥΛΕΙΕΣ
     public const string Other = "Other";         // any other section of registrations (encumbrances ...)
@@ -78,6 +80,15 @@ public static class PartyRole
 {
     public const string Acquirer = "Acquirer";
     public const string Transferor = "Transferor";
+
+    /// <summary>A correction's ΔΙΟΡΘΩΤΙΚΗ ΕΓΓΡΑΦΗ / ΑΦΑΙΡΟΥΜΕΝΟ: the holder taken off.</summary>
+    public const string Removed = "Removed";
+
+    /// <summary>A correction's ΔΙΟΡΘΩΤΙΚΗ ΕΓΓΡΑΦΗ / ΠΡΟΣΤΙΘΕΜΕΝΟ: the holder put on.</summary>
+    public const string Added = "Added";
+
+    /// <summary>A procedural act's ΕΝΑΓΩΝ / ΑΙΤΩΝ / ΑΝΑΚΟΠΤΩΝ / ΠΡΟΣΦΕΥΓΩΝ: the applicant.</summary>
+    public const string Applicant = "Applicant";
     public const string Other = "Other";
 }
 
@@ -100,9 +111,37 @@ public sealed record CadastreUnitDto(
     public string? OfficeText { get; init; }
     public string? MapSheet { get; init; }
 
-    /// <summary>The neighbours' KAEKs written on the diagram, space separated.</summary>
-    public string? NeighbourKaeks { get; init; }
+    /// <summary>The descriptive extract's ΠΑΡΑΠΟΜΠΕΣ (related parcels), "990000000201/0/0 ...", space separated (brief Fixes §2.3;
+    /// the diagram's neighbours are not in its text layer, §3).</summary>
+    public string? RelatedKaeks { get; init; }
+
+    /// <summary>ΔΙΟΡΘΩΣΕΙΣ / ΑΛΛΑΓΕΣ: the initial registration's areas.</summary>
+    public decimal? InitialAreaSqm { get; init; }
+    public decimal? InitialTitleAreaSqm { get; init; }
+
+    /// <summary>ΔΙΟΡΘΩΣΕΙΣ / ΑΛΛΑΓΕΣ: each correction or later change of the area.</summary>
+    public IReadOnlyList<CadastreAreaChangeDto> AreaChanges { get; init; } = Array.Empty<CadastreAreaChangeDto>();
+
+    /// <summary>The descriptive extract's ΗΜΕΡΟΜΗΝΙΑ ΕΚΤΥΠΩΣΗΣ.</summary>
+    public DateOnly? ExtractPrintedDate { get; init; }
+
+    // The diagram (KD), on the unit it was fetched with (once per KAEK).
+    public decimal? DiagramAreaSqm { get; init; }
+    public string? DiagramScale { get; init; }
+    public DateOnly? TransitionDate { get; init; }
+
+    /// <summary>"Ημερομηνία τελευταίας γεωμετρικής μεταβολής": later than our polygon's import = the parcel needs re-checking.</summary>
+    public DateOnly? LastGeometryChangeDate { get; init; }
+    public DateOnly? DiagramPrintedDate { get; init; }
 }
+
+/// <param name="Kind">Correction (ΔΙΟΡΘΩΣΕΙΣ ΑΡΧΙΚΗΣ ΕΓΓΡΑΦΗΣ) | Later (ΜΕΤΑΓΕΝΕΣΤΕΡΕΣ ΑΛΛΑΓΕΣ).</param>
+public sealed record CadastreAreaChangeDto(string Kind, decimal? AreaSqm, decimal? TitleAreaSqm, string? RegNo, DateOnly? RegDate, string? Office,
+    string? RegStatusText, DateOnly? FinalDate, string? ActText, string? DocumentText, string? RemarksText);
+
+/// <summary>An acquisition title an entry cites (brief Fixes §2.2): what the mortgage-registry archive search needs.</summary>
+public sealed record CadastreCitationDto(string? DeedNo, DateOnly? DeedDate, string? KindText, string? NotaryName, string? NotaryTown,
+    string? RegistryOffice, string? Volume, string? EntryNumber);
 
 /// <summary>Everything else about a person or a body (owner, 2026-11-26: keep it all). Every field optional.</summary>
 public sealed record PersonDetailsDto(
@@ -136,6 +175,14 @@ public sealed record CadastreActDto(
     public string? DocumentText { get; init; }
     public string? IssuerText { get; init; }
     public string? RegStatusText { get; init; }
+
+    // Fixes of 2026-11-29 (brief §2.3): a correction's or a decision's own details.
+    public DateOnly? FinalDate { get; init; }
+    public string? HeadingText { get; init; }
+    public string? ResultText { get; init; }
+    public string? RemarksText { get; init; }
+    public string? CauseText { get; init; }
+    public IReadOnlyList<CadastreCitationDto> Citations { get; init; } = Array.Empty<CadastreCitationDto>();
 }
 
 public sealed record CadastrePartyDto(

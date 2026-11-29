@@ -466,7 +466,7 @@ public partial class WorkMySqlTests : IClassFixture<ScratchMySql>
 
             // Back to version 20 - what production had - with some data there, then 021 again (and 025-027 after it).
             await c.ExecuteAsync("""
-                DROP TABLE parcel_cadastre_stage, cadastre_document;
+                DROP TABLE parcel_cadastre_stage, cadastre_document, cadastre_title_citation, cadastre_area_change;
                 DELETE FROM schema_version WHERE version = 35;
                 DROP TABLE cadastre_act_party, cadastre_act, cadastre_owner, cadastre_fetch;
                 DELETE FROM schema_version WHERE version = 31;
@@ -520,7 +520,7 @@ public partial class WorkMySqlTests : IClassFixture<ScratchMySql>
 
             Assert.Equal(before.Keys.Concat(WorkTables).Append("presentation_link").Concat(new[] { "app_event", "app_event_context", "app_event_batch", "video_rendition", "video_worker_run", "video_capture" })
                 .Concat(new[] { "cadastre_fetch", "cadastre_owner", "cadastre_act", "cadastre_act_party" })
-                .Concat(new[] { "cadastre_document", "parcel_cadastre_stage" }).Order(), after.Keys.Order()); // the new tables, nothing dropped
+                .Concat(new[] { "cadastre_document", "parcel_cadastre_stage", "cadastre_area_change", "cadastre_title_citation" }).Order(), after.Keys.Order()); // the new tables, nothing dropped
             foreach (var (table, was) in before)
             {
                 Assert.True(was.Columns == after[table].Columns, $"{table}: columns changed");

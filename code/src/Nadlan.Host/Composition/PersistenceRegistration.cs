@@ -67,6 +67,7 @@ public static class PersistenceRegistration
         services.AddSingleton(sp => sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<Nadlan.Host.Configuration.NadlanOptions>>().Value.Places.ToSettings());
         services.AddSingleton<SeaDistanceService>();
         services.AddSingleton<Nadlan.Core.Cadastre.CadastreService>();
+        services.AddSingleton<Nadlan.Host.Cadastre.CadastreLocationGuard>(); // "only from Greece" for the Cadastre's documents site (owner, 2026-11-29)
         services.AddSingleton<AgentShareService>();
         services.AddSingleton<AssetCreatorService>();
         services.AddSingleton<ContactService>();

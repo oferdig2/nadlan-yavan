@@ -667,7 +667,7 @@ public class CadastreRecordsImporterTests
     {
         var (transport, reader) = Building();
         var pacer = new CountingPacer();
-        var record = (await new CadastreFetcher(new GuardedCadastreSite(transport, pacer), readSummary: reader).FetchAsync(Kaek, default)).Record;
+        var record = (await new CadastreFetcher(new GuardedCadastreSite(transport, pacer, TestLocation.Allowed()), readSummary: reader).FetchAsync(Kaek, default)).Record;
 
         Assert.Equal(new[]
         {
@@ -754,7 +754,7 @@ public class CadastreRecordsImporterTests
         transport.Replies[FetchEstates] = new SiteResponse(200, "https://ktimatologio.gov.gr/Professionals/Inquiry/Main/FetchEstates", false, "text/html",
             "<table class=\"Grid\"><tr class=\"HeaderRow\"><th>ΚΑΕΚ</th></tr></table>", null);
 
-        var record = (await new CadastreFetcher(new GuardedCadastreSite(transport, new CountingPacer())).FetchAsync(Kaek, default)).Record;
+        var record = (await new CadastreFetcher(new GuardedCadastreSite(transport, new CountingPacer(), TestLocation.Allowed())).FetchAsync(Kaek, default)).Record;
 
         Assert.Equal((CadastreStatus.NotOperating, 0), (record.Status, record.Units.Count));
         Assert.Single(transport.Sent);
@@ -774,7 +774,7 @@ public class CadastreRecordsImporterTests
             reply, null);
 
         var ex = await Assert.ThrowsAsync<CadastreTroubleException>(() =>
-            new CadastreFetcher(new GuardedCadastreSite(transport, new CountingPacer())).FetchAsync(Kaek, default));
+            new CadastreFetcher(new GuardedCadastreSite(transport, new CountingPacer(), TestLocation.Allowed())).FetchAsync(Kaek, default));
 
         Assert.Contains("The site said:", ex.Message);
         if (reply.Contains("χρέωσης")) Assert.Contains("Δεν έχετε ενεργοποιήσει τη λειτουργία χρέωσης", ex.Message);
@@ -792,7 +792,7 @@ public class CadastreRecordsImporterTests
         transport.Replies[FetchEstates] = new SiteResponse(200, "https://ktimatologio.gov.gr/Professionals/Inquiry/Main/FetchEstates", false, "text/html",
             reply, null);
 
-        var record = (await new CadastreFetcher(new GuardedCadastreSite(transport, new CountingPacer())).FetchAsync(Kaek, default)).Record;
+        var record = (await new CadastreFetcher(new GuardedCadastreSite(transport, new CountingPacer(), TestLocation.Allowed())).FetchAsync(Kaek, default)).Record;
 
         Assert.Equal((CadastreStatus.NotOperating, 0), (record.Status, record.Units.Count));
     }
@@ -824,7 +824,7 @@ public class CadastreRecordsImporterTests
             var other => throw new InvalidOperationException("unexpected PDF " + other),
         };
 
-        var record = (await new CadastreFetcher(new GuardedCadastreSite(site, new CountingPacer()), readSummary: Reader).FetchAsync(Kaek, default)).Record;
+        var record = (await new CadastreFetcher(new GuardedCadastreSite(site, new CountingPacer(), TestLocation.Allowed()), readSummary: Reader).FetchAsync(Kaek, default)).Record;
 
         Assert.Equal(new[] { "GET " + Scans("a5"), "GET " + Scans("a4"), "GET " + Scans("a3") }, site.Sent.Where(s => s.Contains("showScans")));
         var acts = Assert.Single(record.Units).Acts.Where(a => a.Source == ActSource.Summary).ToList();
@@ -843,7 +843,7 @@ public class CadastreRecordsImporterTests
             "<td class=\"RowCommands\"><a class=\"IconMore\" href=\"/Professionals/Inquiry/Main/viewResults/" + other + "-0-0?p=1\">…</a></td></tr></table>", null);
 
         await Assert.ThrowsAsync<CadastreTroubleException>(() =>
-            new CadastreFetcher(new GuardedCadastreSite(transport, new CountingPacer())).FetchAsync(Kaek, default));
+            new CadastreFetcher(new GuardedCadastreSite(transport, new CountingPacer(), TestLocation.Allowed())).FetchAsync(Kaek, default));
     }
 
     [Theory]
@@ -873,7 +873,7 @@ public class CadastreRecordsImporterTests
         }
 
         await Assert.ThrowsAsync<CadastreTroubleException>(() =>
-            new CadastreFetcher(new GuardedCadastreSite(transport, new CountingPacer()), readSummary: reader).FetchAsync(Kaek, default));
+            new CadastreFetcher(new GuardedCadastreSite(transport, new CountingPacer(), TestLocation.Allowed()), readSummary: reader).FetchAsync(Kaek, default));
     }
 
     [Fact]
@@ -885,7 +885,7 @@ public class CadastreRecordsImporterTests
                 $"<tr class=\"NormalRow\"><td>↳ 31/2024 ΔΟΚΙΜΩΝ (ΠΕΡΙΛΗΨΗ ΕΓΓΡΑΠΤΕΑΣ ΠΡΑΞΗΣ)</td><td><a href=\"/Professionals/Contracts/showScans?KAEK={Kaek}-0-1&amp;item=a3&amp;pid=1\"></a></td></tr>"));
 
         await Assert.ThrowsAsync<CadastreBlockedException>(() =>
-            new CadastreFetcher(new GuardedCadastreSite(transport, new CountingPacer()), readSummary: reader).FetchAsync(Kaek, default));
+            new CadastreFetcher(new GuardedCadastreSite(transport, new CountingPacer(), TestLocation.Allowed()), readSummary: reader).FetchAsync(Kaek, default));
         Assert.DoesNotContain(transport.Sent, s => s.Contains("Contracts", StringComparison.OrdinalIgnoreCase));
     }
 
@@ -941,9 +941,9 @@ public class CadastreRecordsImporterTests
             if (p.EndsWith("FetchEstates", StringComparison.Ordinal) && ++calls == 2)
                 return new SiteResponse(302, "https://ktimatologio.gov.gr/Professionals/Account/Login", true, "text/html", "<html><input type=password></html>", null);
             return null;
-        }), new CountingPacer());
+        }), new CountingPacer(), TestLocation.Allowed());
 
-        var summary = await new RecordsRun(site, sink, panel, TextWriter.Null, folder, reader).RunAsync(new[] { Kaek, second, "990000000003" }, default);
+        var summary = await new RecordsRun(site, TestLocation.Allowed(), sink, panel, TextWriter.Null, folder, reader).RunAsync(new[] { Kaek, second, "990000000003" }, default);
 
         Assert.StartsWith("Stopped after 1 of 3", summary);
         Assert.Equal(2, sink.Saved.Count);
@@ -962,7 +962,7 @@ public class CadastreRecordsImporterTests
     {
         var (transport, reader) = Building();
         var sink = new Sink { Refuse = "HTTP 400: An ΑΦΜ came with a Person" };
-        var run = new RecordsRun(new GuardedCadastreSite(transport, new CountingPacer()), sink, new Panel(), TextWriter.Null, TempFolder(), reader);
+        var run = new RecordsRun(new GuardedCadastreSite(transport, new CountingPacer(), TestLocation.Allowed()), TestLocation.Allowed(), sink, new Panel(), TextWriter.Null, TempFolder(), reader);
 
         await Assert.ThrowsAsync<ArgumentException>(() => run.RunAsync(Enumerable.Range(0, 301).Select(i => (990000000000L + i).ToString()).ToList(), default));
         var summary = await run.RunAsync(new[] { Kaek, "990000000002" }, default);
@@ -975,10 +975,10 @@ public class CadastreRecordsImporterTests
     {
         var (transport, reader) = Building();
         using var cts = new CancellationTokenSource();
-        var site = new GuardedCadastreSite(new DelegatingTransport(transport, (_, _) => { cts.Cancel(); return null; }), new CountingPacer());
+        var site = new GuardedCadastreSite(new DelegatingTransport(transport, (_, _) => { cts.Cancel(); return null; }), new CountingPacer(), TestLocation.Allowed());
         var sink = new Sink();
 
-        var summary = await new RecordsRun(site, sink, new Panel(), TextWriter.Null, TempFolder(), reader).RunAsync(new[] { Kaek, "990000000002" }, cts.Token);
+        var summary = await new RecordsRun(site, TestLocation.Allowed(), sink, new Panel(), TextWriter.Null, TempFolder(), reader).RunAsync(new[] { Kaek, "990000000002" }, cts.Token);
 
         Assert.StartsWith("Stopped:", summary);
         Assert.Single(transport.Sent); // the request in flight finished; nothing after it

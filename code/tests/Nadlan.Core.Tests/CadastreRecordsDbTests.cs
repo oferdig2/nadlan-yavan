@@ -168,15 +168,52 @@ public class MySqlCadastreTests : IClassFixture<ScratchMySql>
         var unit = Unit(0, 2052.45m, new[] { Person(tax: "100000003") with { Details = details } }, extractAct) with
         {
             MeasuredAreaSqm = 2048.10m, RemarksText = "Ο.Τ. 18", OtText = "18", ExtractStatus = "Read", PropertyKind = "ΓΕΩΤΕΜΑΧΙΟ",
-            OfficeText = "ΚΓ ΔΟΚΙΜΩΝ", MapSheet = "6411/7", NeighbourKaeks = "990000000002 990000000003",
+            OfficeText = "ΚΓ ΔΟΚΙΜΩΝ", MapSheet = "6411/7", RelatedKaeks = "990000000002/0/0 990000000003",
+            // Fixes of 2026-11-29: the area history, the diagram's figures and dates, the extract's print date.
+            InitialAreaSqm = 2100m, InitialTitleAreaSqm = 2110m, ExtractPrintedDate = new DateOnly(2026, 11, 15),
+            AreaChanges = new[]
+            {
+                new CadastreAreaChange("Correction", 2048.10m, null, "77", new DateOnly(2021, 3, 3), "ΚΓ ΔΟΚΙΜΩΝ", "ΠΡΟΣΩΡΙΝΗ ΚΑΤΑΧΩΡΙΣΗ",
+                    new DateOnly(2021, 7, 20), "ΑΠΟΦΑΣΗ ΠΡΟΪΣΤΑΜΕΝΟΥ", "ΑΠΟΦΑΣΗ, 7 - 3/3/2021", "ΣΗΜΕΙΩΣΗ"),
+            },
+            DiagramAreaSqm = 2048m, DiagramScale = "1:2500", TransitionDate = new DateOnly(2016, 9, 1), LastGeometryChangeDate = new DateOnly(2021, 7, 20),
+            DiagramPrintedDate = new DateOnly(2026, 11, 15),
         };
+        var correction = new CadastreActInput("Extract", "77", 2021, "ΚΓ ΔΟΚΙΜΩΝ", "Other", "ΑΠΟΦΑΣΗ ΠΡΟΪΣΤΑΜΕΝΟΥ ΚΓ ΑΡΘΡΟΥ 19§2", new DateOnly(2021, 3, 3),
+            "7", null, null, null, new[]
+            {
+                new CadastrePartyInput("Removed", "ΔΙΟΡΘΩΤΙΚΗ ΕΓΓΡΑΦΗ/ΑΦΑΙΡΟΥΜΕΝΟ", null, "ΕΛΛΗΝΙΚΟ ΔΗΜΟΣΙΟ", null, "100/100", "LegalEntity", null, "ΕΛΛΗΝΙΚΟ ΔΗΜΟΣΙΟ", null),
+                new CadastrePartyInput("Added", "ΔΙΟΡΘΩΤΙΚΗ ΕΓΓΡΑΦΗ/ΠΡΟΣΤΙΘΕΜΕΝΟ", null, "ΔΟΚΙΜΟΠΟΥΛΟΣ ΝΙΚΟΣ", null, "100/100", "Person", "100000003", null, null),
+            })
+        {
+            RegDate = new DateOnly(2021, 3, 3), Section = "Correction", FinalDate = new DateOnly(2021, 7, 20), HeadingText = "ΜΕΤΑΒΟΛΗ : ΠΛΗΡΗΣ",
+            RemarksText = "ΜΕ ΤΙΤΛΟΥΣ ΚΤΗΣΗΣ ΤΟ ΥΠ. ΑΡΙΘΜ. 1111/10-01-1980", CauseText = null,
+            Citations = new[] { new CadastreCitation("1111", new DateOnly(1980, 1, 10), "ΣΥΜΒΟΛΑΙΟ ΠΩΛΗΣΗΣ", "ΑΝΔΡΕΑ ΠΑΡΑΔΕΙΓΜΑ", "ΔΟΚΙΜΙΟΥ", "ΥΠΟΘΗΚΟΦΥΛΑΚΕΙΟΥ ΔΟΚΙΜΙΟΥ", "12", "34") },
+        };
+        var decision = new CadastreActInput("Extract", "77", 2021, "ΚΓ ΔΟΚΙΜΩΝ", "Other", "ΑΠΟΦΑΣΗ ΠΡΟΪΣΤΑΜΕΝΟΥ", null, null, null, null, null, null)
+        {
+            Section = "Procedural", HeadingText = "ΑΠΟΦΑΣΗ - ΔΕΧΕΤΑΙ ΟΛΙΚΩΣ : ΑΙΤΗΣΗ 1", ResultText = "ΔΕΧΕΤΑΙ ΟΛΙΚΩΣ",
+        };
+        unit = unit with { Acts = unit.Acts!.Concat(new[] { correction, decision }).ToList() };
         var over = new CadastreUnitInput(0, 1, "NotRead", "Not read: over the run's unit cap.", "1", 80m, null, "9/1000", null, null, null);
         await service.SaveAsync(For(w.Kaeks[0], Record(unit, over)), w.Admin);
 
         var view = (await service.ViewAsync(w.Kaeks[0]))!;
         var u = view.Latest!.Units[0];
         Assert.Equal((2048.10m, "Ο.Τ. 18", "18", "Read", "ΓΕΩΤΕΜΑΧΙΟ", "6411/7"), (u.MeasuredAreaSqm!.Value, u.RemarksText, u.OtText, u.ExtractStatus, u.PropertyKind, u.MapSheet));
-        Assert.Equal("990000000002 990000000003", u.NeighbourKaeks);
+        Assert.Equal("990000000002/0/0 990000000003", u.RelatedKaeks);
+        Assert.Equal((2100m, 2110m, new DateOnly(2026, 11, 15)), (u.InitialAreaSqm!.Value, u.InitialTitleAreaSqm!.Value, u.ExtractPrintedDate!.Value));
+        Assert.Equal((2048m, "1:2500", new DateOnly(2016, 9, 1), new DateOnly(2021, 7, 20), new DateOnly(2026, 11, 15)),
+            (u.DiagramAreaSqm!.Value, u.DiagramScale, u.TransitionDate!.Value, u.LastGeometryChangeDate!.Value, u.DiagramPrintedDate!.Value));
+        var change = Assert.Single(u.AreaChanges);
+        Assert.Equal(("Correction", 2048.10m, "77", new DateOnly(2021, 3, 3), new DateOnly(2021, 7, 20)),
+            (change.Kind, change.AreaSqm!.Value, change.RegNo, change.RegDate!.Value, change.FinalDate!.Value));
+        var corr = u.Acts.Single(x => x.Section == "Correction");
+        Assert.Equal((new DateOnly(2021, 7, 20), "ΜΕΤΑΒΟΛΗ : ΠΛΗΡΗΣ"), (corr.FinalDate!.Value, corr.HeadingText));
+        Assert.Equal(new[] { "Removed", "Added" }, corr.Parties.Select(x => x.Role));
+        Assert.Equal(new CadastreCitation("1111", new DateOnly(1980, 1, 10), "ΣΥΜΒΟΛΑΙΟ ΠΩΛΗΣΗΣ", "ΑΝΔΡΕΑ ΠΑΡΑΔΕΙΓΜΑ", "ΔΟΚΙΜΙΟΥ", "ΥΠΟΘΗΚΟΦΥΛΑΚΕΙΟΥ ΔΟΚΙΜΙΟΥ", "12", "34"),
+            Assert.Single(corr.Citations));
+        Assert.Equal("ΔΕΧΕΤΑΙ ΟΛΙΚΩΣ", u.Acts.Single(x => x.Section == "Procedural").ResultText);
         var o = u.Owners[0];
         Assert.Equal("100000003", o.TaxId);
         Assert.Equal(details, o.Details);
@@ -319,6 +356,8 @@ public sealed class CadastreAppFixture : IAsyncLifetime
         {
             s.AddSingleton<Nadlan.Core.Files.IObjectStorage>(Storage);
             s.AddSingleton<Nadlan.Core.Files.IFileUrlProvider>(new FakeUrls());
+            // "Only from Greece" (Fixes 2026-11-29): a made-up place for made-up addresses (documentation ranges), never a real lookup.
+            s.AddSingleton<Nadlan.Core.Analytics.IGeoLookup>(new FakeGeo());
         }));
         _ = App.Server;
     }
@@ -349,6 +388,20 @@ public sealed class CadastreAppFixture : IAsyncLifetime
         }
     }
 
+    /// <summary>The test addresses (RFC 5737 documentation ranges): one "in Greece", one "in Israel"; anything else unknown.</summary>
+    public const string GreeceIp = "203.0.113.30";
+    public const string IsraelIp = "203.0.113.40";
+
+    private sealed class FakeGeo : Nadlan.Core.Analytics.IGeoLookup
+    {
+        public Nadlan.Core.Analytics.GeoInfo? Lookup(string? ip) => ip switch
+        {
+            GreeceIp => new Nadlan.Core.Analytics.GeoInfo("GR", null, null, null, null, null, null, null),
+            IsraelIp => new Nadlan.Core.Analytics.GeoInfo("IL", null, null, null, null, null, null, null),
+            _ => null,
+        };
+    }
+
     private sealed class FakeUrls : Nadlan.Core.Files.IFileUrlProvider
     {
         public string GetUrl(string storageKey) => "https://files.example.invalid/" + storageKey + "?sig=test";
@@ -374,7 +427,8 @@ public class CadastreEndpointTests : IClassFixture<CadastreAppFixture>
 
     private static bool Off => ScratchMySql.ServerConnectionString is null;
 
-    private async Task<(int Status, JsonElement Body, HttpContext Http)> SendAsync(string method, string path, object? body = null, string? cookie = null, string? bearer = null)
+    private async Task<(int Status, JsonElement Body, HttpContext Http)> SendAsync(string method, string path, object? body = null, string? cookie = null, string? bearer = null,
+        string ip = CadastreAppFixture.GreeceIp)
     {
         var http = await _f.Server.SendAsync(ctx =>
         {
@@ -382,7 +436,7 @@ public class CadastreEndpointTests : IClassFixture<CadastreAppFixture>
             var q = path.IndexOf('?');
             ctx.Request.Path = q < 0 ? path : path[..q];
             ctx.Request.QueryString = q < 0 ? QueryString.Empty : new QueryString(path[q..]);
-            ctx.Connection.RemoteIpAddress = IPAddress.Loopback;
+            ctx.Connection.RemoteIpAddress = IPAddress.Parse(ip);
             if (cookie is not null) { ctx.Request.Headers.Cookie = cookie; }
             if (bearer is null) { ctx.Request.Headers["X-Nadlan-Request"] = "1"; } // the browser's CSRF header; the importer (Bearer) sends none
             if (bearer is not null) { ctx.Request.Headers.Authorization = "Bearer " + bearer; }
@@ -462,7 +516,8 @@ public class CadastreEndpointTests : IClassFixture<CadastreAppFixture>
         Assert.Equal("090000009", owner.GetProperty("taxId").GetString());
     }
 
-    private async Task<(int Status, JsonElement Body, HttpContext Http)> UploadAsync(string path, byte[] bytes, string? cookie = null, string? bearer = null)
+    private async Task<(int Status, JsonElement Body, HttpContext Http)> UploadAsync(string path, byte[] bytes, string? cookie = null, string? bearer = null,
+        string ip = CadastreAppFixture.GreeceIp)
     {
         var http = await _f.Server.SendAsync(ctx =>
         {
@@ -470,7 +525,7 @@ public class CadastreEndpointTests : IClassFixture<CadastreAppFixture>
             var q = path.IndexOf('?');
             ctx.Request.Path = path[..q];
             ctx.Request.QueryString = new QueryString(path[q..]);
-            ctx.Connection.RemoteIpAddress = IPAddress.Loopback;
+            ctx.Connection.RemoteIpAddress = IPAddress.Parse(ip);
             if (cookie is not null) { ctx.Request.Headers.Cookie = cookie; ctx.Request.Headers["X-Nadlan-Request"] = "1"; }
             if (bearer is not null) { ctx.Request.Headers.Authorization = "Bearer " + bearer; }
             ctx.Request.ContentType = "application/pdf";
@@ -574,6 +629,74 @@ public class CadastreEndpointTests : IClassFixture<CadastreAppFixture>
 
         Assert.True(status == 200, body.ToString());
         Assert.Single(body.GetProperty("units").EnumerateArray()); // each unit's row id, for the documents
+        await AssertTaxSavedAsync(kaek);
+    }
+
+    // ---- only from Greece (owner, 2026-11-29; brief Fixes §1) -----------------------------------------------------------
+
+    [Fact]
+    public async Task The_location_says_where_the_caller_is_and_fails_closed()
+    {
+        if (Off) { return; }
+        var token = await AdminTokenAsync();
+
+        var gr = await SendAsync("GET", "/api/cadastre/location", bearer: token, ip: CadastreAppFixture.GreeceIp);
+        Assert.Equal((200, "GR", true), (gr.Status, gr.Body.GetProperty("country").GetString(), gr.Body.GetProperty("allowed").GetBoolean()));
+
+        var il = await SendAsync("GET", "/api/cadastre/location", bearer: token, ip: CadastreAppFixture.IsraelIp);
+        Assert.Equal(("IL", false), (il.Body.GetProperty("country").GetString(), il.Body.GetProperty("allowed").GetBoolean()));
+        Assert.Contains("this connection is from IL", il.Body.GetProperty("reason").GetString());
+
+        // An address the server can't place (here: this PC; in production: no GeoLite2 file, or an unknown address) is refused.
+        var unknown = await SendAsync("GET", "/api/cadastre/location", bearer: token, ip: "127.0.0.1");
+        Assert.Equal(JsonValueKind.Null, unknown.Body.GetProperty("country").ValueKind);
+        Assert.False(unknown.Body.GetProperty("allowed").GetBoolean());
+
+        // Admins only, like the rest.
+        var sales = await SignInAsync(CadastreAppFixture.SalesEmail);
+        Assert.Equal(404, (await SendAsync("GET", "/api/cadastre/location", cookie: sales)).Status);
+    }
+
+    [Fact]
+    public async Task Records_and_documents_from_outside_Greece_are_refused_with_403_and_logged()
+    {
+        if (Off) { return; }
+        var token = await AdminTokenAsync();
+        var kaek = CadastreAppFixture.OtherKaeks[2];
+        await using var c = await _f.Db!.OpenAsync();
+        async Task<int> Snapshots() => await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM cadastre_fetch WHERE kaek = @kaek", new { kaek });
+        var before = await Snapshots();
+
+        foreach (var ip in new[] { CadastreAppFixture.IsraelIp, "127.0.0.1" })
+        {
+            var refused = await SendAsync("POST", "/api/cadastre/records", For(kaek), bearer: token, ip: ip);
+            Assert.Equal((403, "CADASTRE_ONLY_FROM_GREECE"), (refused.Status, refused.Body.GetProperty("error").GetString()));
+        }
+
+        Assert.Contains("this connection is from IL", (await SendAsync("POST", "/api/cadastre/records", For(kaek), bearer: token, ip: CadastreAppFixture.IsraelIp))
+            .Body.GetProperty("message").GetString());
+        Assert.Equal(before, await Snapshots()); // nothing saved
+
+        // A document: refused before its body is read, even for a real row.
+        var saved = await SendAsync("POST", "/api/cadastre/records", For(kaek), bearer: token);
+        Assert.Equal(200, saved.Status);
+        var fetchId = saved.Body.GetProperty("units")[0].GetProperty("cadastreFetchId").GetInt64();
+        var doc = await UploadAsync($"/api/cadastre/documents?fetchId={fetchId}&kind=SpatialExtract", Encoding.ASCII.GetBytes("%PDF-1.4 from abroad"),
+            bearer: token, ip: CadastreAppFixture.IsraelIp);
+        Assert.Equal((403, "CADASTRE_ONLY_FROM_GREECE"), (doc.Status, doc.Body.GetProperty("error").GetString()));
+        Assert.Equal(0, await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM cadastre_document WHERE cadastre_fetch_id = @fetchId", new { fetchId }));
+
+        // Each refusal is in the activity log, with the Admin and the country.
+        var refusals = (await c.QueryAsync<(string Summary, long User)>(
+            "SELECT summary, user_id FROM activity WHERE entity_type = 'CadastreLocation' AND action_type = 'Refused' AND entity_id = @id",
+            new { id = _f.AdminId })).ToList();
+        Assert.Contains(refusals, r => r.Summary == "Cadastre refused from IL");
+        Assert.Contains(refusals, r => r.Summary == "Cadastre refused from an unknown place");
+        Assert.All(refusals, r => Assert.Equal(_f.AdminId, r.User));
+    }
+
+    private async Task AssertTaxSavedAsync(string kaek)
+    {
         await using var c = await _f.Db!.OpenAsync();
         Assert.Equal("100000001", await c.ExecuteScalarAsync<string>("""
             SELECT o.tax_id FROM cadastre_owner o JOIN cadastre_fetch f ON f.cadastre_fetch_id = o.cadastre_fetch_id WHERE f.kaek = @kaek

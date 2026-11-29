@@ -23,6 +23,9 @@ public sealed class RecordsModule(IBrowserContext context, NadlanApiClient clien
     Func<string, Func<Task<string>>, Task<string>> safely, TextWriter console)
 {
     private readonly RandomPacer _pacer = new(); // one pace for the whole session, across runs
+
+    // Only from Greece (owner, 2026-11-29): GreekPlot says where this PC is; nothing goes to the site without its recent "allowed".
+    private readonly CadastreLocationGate _location = new(new GreekPlotLocationSource(client), log: console);
     private IPage? _tab;
     private bool _signedInSeen;
     private CancellationTokenSource? _run;
@@ -54,9 +57,33 @@ public sealed class RecordsModule(IBrowserContext context, NadlanApiClient clien
         await context.ExposeBindingAsync("nadlanRecordsStart", (BindingSource source, string json) =>
             safely("Starting the records run", () => StartAsync(source.Page, json)));
         await context.ExposeFunctionAsync("nadlanRecordsStop", () => { _run?.Cancel(); });
+
+        // The map panel's "Check again" under a disabled Inspect KAEK: asks GreekPlot now, answers the new location state.
+        await context.ExposeFunctionAsync("nadlanCadastreLocation", () => safely("Checking where this PC is", async () =>
+        {
+            if (Problem() is null) await _location.CheckAsync(CancellationToken.None);
+            return System.Text.Json.JsonSerializer.Serialize(LocationState(), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        }));
     }
 
     public void Stop() => _run?.Cancel();
+
+    /// <summary>The last answer about where this PC is, for both panels: null before the first check.</summary>
+    public object? LocationState() => _location.Last is { } l ? new { allowed = l.Allowed, country = l.Country, reason = l.Reason } : null;
+
+    /// <summary>Asks GreekPlot where this PC is (at start and after Connect), so the map panel can show Inspect KAEK's state.</summary>
+    public async Task CheckLocationAsync()
+    {
+        if (Problem() is not null) return;
+        try
+        {
+            await _location.CheckAsync(CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            console.WriteLine("Checking where this PC is failed: " + ex.Message);
+        }
+    }
 
     private object State() => new
     {
@@ -68,6 +95,7 @@ public sealed class RecordsModule(IBrowserContext context, NadlanApiClient clien
         running = Running,
         status = _panel?.LastStatus,
         progress = _panel?.LastProgress,
+        location = LocationState(),
     };
 
     /// <summary>
@@ -77,6 +105,11 @@ public sealed class RecordsModule(IBrowserContext context, NadlanApiClient clien
     private async Task<string> InspectAsync()
     {
         if (Problem() is string problem) return problem;
+
+        // Only from Greece (owner, 2026-11-29): the lawyer service isn't even opened unless GreekPlot says this PC is there.
+        var where = await _location.CheckAsync(CancellationToken.None);
+        if (!where.Allowed) return "Inspect KAEK works only from the PC in Greece. " + where.Reason;
+
         if (_tab is { IsClosed: false })
         {
             await _tab.BringToFrontAsync();
@@ -129,6 +162,14 @@ public sealed class RecordsModule(IBrowserContext context, NadlanApiClient clien
             return "Sign in first.";
         }
 
+        // Only from Greece (owner, 2026-11-29): checked again here, then before every KAEK and by every request.
+        var where = await _location.CheckAsync(CancellationToken.None);
+        if (!where.Allowed)
+        {
+            await new RecordsPanelPage(page).LogAsync("Refused: " + where.Reason, "err");
+            return "Not started: " + where.Reason;
+        }
+
         var dto = JsonSerializer.Deserialize<StartDto>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? new StartDto(null, null);
         var panel = new RecordsPanelPage(page);
         IReadOnlyList<string> kaeks;
@@ -178,9 +219,9 @@ public sealed class RecordsModule(IBrowserContext context, NadlanApiClient clien
 
         var cts = _run = new CancellationTokenSource();
         _panel = panel;
-        var site = new GuardedCadastreSite(new PageTransport(page), _pacer);
+        var site = new GuardedCadastreSite(new PageTransport(page), _pacer, _location);
         var unitCap = UnitCapOf(dto.UnitCap);
-        var run = new RecordsRun(site, new GreekPlotRecordsSink(client), panel, console, unitCap: unitCap);
+        var run = new RecordsRun(site, _location, new GreekPlotRecordsSink(client), panel, console, unitCap: unitCap);
         console.WriteLine($"Records run started: {kaeks.Count} KAEK(s), {(unitCap is int c ? c + " unit(s)" : "all units")} per KAEK.");
         RunTask = Task.Run(async () =>
         {
