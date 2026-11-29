@@ -8,7 +8,7 @@ using Nadlan.Persistence.MySql.Activity;
 namespace Nadlan.Persistence.MySql.Cadastre;
 
 /// <summary>
-/// The Cadastre records (migrations 031, 035). A snapshot = the cadastre_fetch rows of one KAEK with the same fetched_utc. A
+/// The Cadastre records (migrations 031, 032). A snapshot = the cadastre_fetch rows of one KAEK with the same fetched_utc. A
 /// KAEK-level Error (unit_v NULL, status Error) is an attempt that failed: it never hides the last good snapshot and doesn't
 /// count as fetched. V2: every person field, the stored documents (cadastre_document) and the Parcel's stage
 /// (parcel_cadastre_stage, an extension table: no row = unknown).

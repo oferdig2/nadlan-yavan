@@ -154,7 +154,7 @@ public sealed class NadlanApiClient : IDisposable
             if (IsRefused(response.StatusCode) && ParseError(text)?.Error != "CADASTRE_ONLY_FROM_GREECE") TokenRejected?.Invoke();
             if (response.StatusCode == HttpStatusCode.NotFound && ParseError(text) is null)
             {
-                return ("HTTP 404: this GreekPlot server has no Cadastre records or documents yet (it needs the update with database changes 031 and 035).", "");
+                return ("HTTP 404: this GreekPlot server has no Cadastre records or documents yet (it needs the update with database changes 031 and 032).", "");
             }
 
             var firstLine = text.Split('\n', 2)[0].Trim();

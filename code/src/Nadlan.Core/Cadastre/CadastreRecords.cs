@@ -7,7 +7,7 @@ using Nadlan.Core.Validation;
 namespace Nadlan.Core.Cadastre;
 
 // Owners and sales from the Cadastre's lawyer research service (briefs AI/Remarks/CodingAgent-KtimaRecords-2026-11-24.md and
-// CodingAgent-KtimaRecordsV2-2026-11-26.md, migrations 031 and 035). The KAEK importer reads them in the lawyer's own session
+// CodingAgent-KtimaRecordsV2-2026-11-26.md, migrations 031 and 032). The KAEK importer reads them in the lawyer's own session
 // and sends one KAEK at a time; each send is a new snapshot of that KAEK and the older ones are kept. These are the Cadastre's
 // records, separate from parcel_legal_owner (the contacts the office manages). Admin only for now (owner, 2026-11-24).
 // V2 (owner, 2026-11-26): every field about owners and parties is kept (a person's ΑΦΜ too), the two extracts and the last

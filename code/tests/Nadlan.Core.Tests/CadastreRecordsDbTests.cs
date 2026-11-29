@@ -274,7 +274,7 @@ public class MySqlCadastreTests : IClassFixture<ScratchMySql>
     [Fact]
     public async Task The_database_keeps_a_persons_tax_number_now()
     {
-        // V2 (owner, 2026-11-26): migration 035 dropped ck_cadastre_owner_tax / ck_cadastre_act_party_tax and renamed the column.
+        // V2 (owner, 2026-11-26): migration 032 dropped ck_cadastre_owner_tax / ck_cadastre_act_party_tax and renamed the column.
         if (_db is null) { return; }
         var w = await SeedAsync();
         await new CadastreService(new MySqlCadastreStore(_db)).SaveAsync(For(w.Kaeks[0], Record(Unit(0, null, new[] { Person() }))), w.Admin);

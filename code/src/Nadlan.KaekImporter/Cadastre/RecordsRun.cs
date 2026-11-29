@@ -154,7 +154,7 @@ public sealed class RecordsRun(ICadastreSite site, CadastreLocationGate location
                 {
                     var why = saved.FetchIds.TryGetValue((doc.UnitV, doc.UnitH), out var fetchId)
                         ? await sink.UploadAsync(fetchId, doc, CancellationToken.None)
-                        : "this GreekPlot server doesn't store the Cadastre documents yet (it needs the update with database change 035).";
+                        : "this GreekPlot server doesn't store the Cadastre documents yet (it needs the update with database change 032).";
                     if (why is not null)
                     {
                         Log(kaek, record.Status, record, $"SAVED, but the {doc.Label} of {doc.UnitV}/{doc.UnitH} was NOT STORED: {why}");

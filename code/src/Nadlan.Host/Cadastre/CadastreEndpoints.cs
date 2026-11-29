@@ -7,7 +7,7 @@ using Nadlan.Core.Validation;
 namespace Nadlan.Host.Cadastre;
 
 /// <summary>
-/// Owners and sales from the Cadastre's lawyer service (migrations 031, 035). Admin only for now (owner, 2026-11-24): checked
+/// Owners and sales from the Cadastre's lawyer service (migrations 031, 032). Admin only for now (owner, 2026-11-24): checked
 /// with IsAdmin, not a permission, and everyone else gets 404 as if none of this existed. Never on presentations, public links
 /// or deal portals - only the map's parcel card asks. V2 (owner, 2026-11-26): the stored extracts and summaries, Admin only,
 /// every open logged.

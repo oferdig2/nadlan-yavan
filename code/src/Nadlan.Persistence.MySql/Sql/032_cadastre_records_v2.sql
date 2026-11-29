@@ -1,4 +1,4 @@
--- 035: Cadastre records V2 (brief AI/Remarks/CodingAgent-KtimaRecordsV2-2026-11-26.md, owner's decisions of 2026-11-26).
+-- 032: Cadastre records V2 (brief AI/Remarks/CodingAgent-KtimaRecordsV2-2026-11-26.md, owner's decisions of 2026-11-26).
 -- 032 and 033 are held by the deals branches and 034 by polygon-stage (all unmerged): renumber at merge time if needed,
 -- never reuse a number.
 --
