@@ -30,7 +30,6 @@
 
   // ---- folding (owner, 2026-11-30): every section and every task folds to one summary line ---------------------------
   // Nothing is saved on the server or in the browser. Folding never re-renders, so a half-typed field elsewhere stays.
-  // so a half-typed field elsewhere on the page stays as it is.
   // How the page opens (owner, 2026-11-30): everything folded. A new deal (no tasks yet) opens its first section, the
   // Deal; a deal with tasks opens the Tasks section with each task folded. What is folded / unfolded by hand holds while
   // the page is open (saves re-render it), not across visits.
