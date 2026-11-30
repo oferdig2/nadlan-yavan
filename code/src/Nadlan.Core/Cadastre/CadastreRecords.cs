@@ -262,7 +262,10 @@ public interface ICadastreStore
     /// <summary>The newest attempt when it is a KAEK-level Error newer than <paramref name="after"/> (or there is no good one).</summary>
     Task<CadastreAttempt?> GetFailedAttemptAfterAsync(string kaek, DateTime? after, CancellationToken ct = default);
 
-    /// <summary>The real (12-digit) KAEKs of an area's Parcels, sorted, and which of them have been fetched (any status but Error).</summary>
+    /// <summary>
+    /// The real (12-digit) KAEKs of an area's Parcels, sorted - those whose every attempt failed last - and which of them have
+    /// been fetched (any status but Error).
+    /// </summary>
     Task<(IReadOnlyList<string> Kaeks, IReadOnlySet<string> Fetched)> GetAreaKaeksAsync(int geographicAreaId, CancellationToken ct = default);
 
     /// <summary>For each ΑΦΜ: the GreekPlot Parcels whose latest snapshot lists an owner with it (but <paramref name="exceptKaek"/>).</summary>

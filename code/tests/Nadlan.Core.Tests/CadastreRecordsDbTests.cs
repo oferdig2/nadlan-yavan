@@ -133,6 +133,25 @@ public class MySqlCadastreTests : IClassFixture<ScratchMySql>
     }
 
     [Fact]
+    public async Task An_area_run_tries_a_KAEK_that_only_ever_failed_after_the_others()
+    {
+        if (_db is null) { return; }
+        var w = await SeedAsync();
+        var service = new CadastreService(new MySqlCadastreStore(_db));
+        // The first KAEK of the area keeps failing (2026-11-30: each new run stopped on it at "0 of 300").
+        await service.SaveAsync(new CadastreRecordInput(w.Kaeks[0], "Error", "The site tried to send POST /Professionals/Inquiry/Main/ShowDocs elsewhere", null), w.Admin);
+        await service.SaveAsync(new CadastreRecordInput(w.Kaeks[1], "NotOperating", null, null), w.Admin);
+
+        var (kaeks, fetched) = await service.AreaKaeksAsync(w.Area);
+        Assert.Equal(new[] { w.Kaeks[1], w.Kaeks[2], w.Kaeks[0] }, kaeks);
+        Assert.Equal(new[] { w.Kaeks[2], w.Kaeks[0] }, kaeks.Where(k => !fetched.Contains(k))); // what the run does, in order
+
+        // Once it is read, it is just fetched - back in its place.
+        await service.SaveAsync(new CadastreRecordInput(w.Kaeks[0], "NotOperating", null, null), w.Admin);
+        Assert.Equal(w.Kaeks, (await service.AreaKaeksAsync(w.Area)).Kaeks);
+    }
+
+    [Fact]
     public async Task Other_parcels_of_a_company_come_from_the_latest_snapshots_only()
     {
         if (_db is null) { return; }

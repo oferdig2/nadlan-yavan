@@ -262,7 +262,14 @@ public sealed class MySqlCadastreStore : ICadastreStore
             SELECT DISTINCT f.kaek FROM cadastre_fetch f JOIN parcel p ON p.registry_id = f.kaek
             WHERE p.geographic_area_id = @geographicAreaId AND {Good}
             """, new { geographicAreaId }, cancellationToken: ct))).ToHashSet(StringComparer.Ordinal);
-        return (kaeks, fetched);
+        // A KAEK whose every attempt failed goes last (2026-11-30, the PC in Greece: the site kept failing one document, and
+        // as the first KAEK of the area it stopped each new run at "0 of 300"). Still retried, after the others.
+        var failed = (await conn.QueryAsync<string>(new CommandDefinition("""
+            SELECT DISTINCT f.kaek FROM cadastre_fetch f JOIN parcel p ON p.registry_id = f.kaek
+            WHERE p.geographic_area_id = @geographicAreaId AND f.status = 'Error'
+            """, new { geographicAreaId }, cancellationToken: ct))).ToHashSet(StringComparer.Ordinal);
+        bool OnlyFailed(string k) => failed.Contains(k) && !fetched.Contains(k);
+        return (kaeks.Where(k => !OnlyFailed(k)).Concat(kaeks.Where(OnlyFailed)).ToList(), fetched);
     }
 
     public async Task<IReadOnlyDictionary<string, IReadOnlyList<OtherParcel>>> GetOtherParcelsAsync(IReadOnlyList<string> taxIds, string exceptKaek,
