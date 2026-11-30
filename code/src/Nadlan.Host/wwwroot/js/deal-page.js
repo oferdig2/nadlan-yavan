@@ -405,17 +405,33 @@
   }
   $main.on("click", "[data-edit-contact]", function () { editContact(Number($(this).data("edit-contact"))); });
 
+  // Puts an email on the contact as the contact editor would save it: everything else as it is (and its version, so a
+  // change made meanwhile by someone else is refused, not overwritten).
+  function saveEmail(contactId, email) {
+    return Nadlan.api.get("/api/contacts/" + contactId).then(function (c) {
+      return Nadlan.api.put("/api/contacts/" + contactId, {
+        contactType: c.contactType, displayName: c.displayName, firstName: c.firstName, lastName: c.lastName, companyName: c.companyName,
+        email: email, phone: c.phone, cellPhone: c.cellPhone, notes: c.notes, isActive: c.isActive, roleIds: c.roleIds || [], version: c.version
+      });
+    });
+  }
+
   // The party's "choose your password" link, to send by WhatsApp (no email on the server yet).
   $main.on("click", "[data-portal]", function () { portalLink(Number($(this).data("portal"))); });
   function portalLink(dealPartyId) {
     var p = view.parties.filter(function (x) { return x.dealPartyId === dealPartyId; })[0];
     if (!p) { return; }
     var def = p.roleCode === "BUYER" || p.roleCode === "SELLER" ? "CUSTOMER" : "LAWYER";
-    var editBtn = canEditContacts() ? " <button type=\"button\" class=\"btn btn-small\" data-act=\"edit-this-contact\">Edit contact</button>" : " Ask an Admin to add it.";
+    // No email yet (owner, 2026-11-30): an Admin types it here; it is saved on the contact, then the link is made.
+    var askEmail = !p.userId && !p.email && canEditContacts();
     var $form = $("<div></div>").html(p.userId
       ? "<p>" + esc(p.contactName) + " has a login (" + esc(p.userRoleName || "") + "). A new link lets them choose a password again.</p>"
       : (p.email ? "<p>A login for <b>" + esc(p.email) + "</b> that opens only the deals portal.</p>"
-        : "<p class=\"error\">" + esc(p.contactName) + " has no email yet: it becomes their login." + editBtn + "</p>") +
+        : askEmail
+          ? "<p>" + esc(p.contactName) + " has no email yet. It becomes their login, and it is saved on their contact.</p>" +
+            "<label>Email<input class=\"input\" name=\"newEmail\" type=\"email\" autocomplete=\"off\" required></label>" +
+            "<p class=\"muted\">Other details: <button type=\"button\" class=\"btn btn-small\" data-act=\"edit-this-contact\">Edit contact</button></p>"
+          : "<p class=\"error\">" + esc(p.contactName) + " has no email yet: it becomes their login. Ask an Admin to add it to the contact.</p>") +
         "<label>Kind of user <select class=\"input\" name=\"securityRoleId\">" +
         lists.portalRoles.map(function (r) { return opt(r.securityRoleId, r.name, r.code === def); }).join("") + "</select></label>");
     // Fill in the email (or anything else) and come back to this dialog with it.
@@ -426,9 +442,14 @@
       title: "Portal link · " + p.contactName, content: $form, width: 520,
       buttons: [
         { text: "Make the link", primary: true, click: function () {
-          d.busy(true);
           var roleId = $form.find("[name=securityRoleId]").val();
-          Nadlan.api.post("/api/deals/" + dealId + "/parties/" + p.dealPartyId + "/portal-link", { securityRoleId: roleId ? Number(roleId) : null }).then(function (r) {
+          var $email = $form.find("[name=newEmail]");
+          var email = $email.length ? String($email.val() || "").trim() : null;
+          if ($email.length && !(email && $email.get(0).checkValidity())) { d.showError("Enter " + p.contactName + "'s email."); $email.trigger("focus"); return; }
+          d.busy(true);
+          (email ? saveEmail(p.contactId, email) : Promise.resolve()).then(function () {
+            return Nadlan.api.post("/api/deals/" + dealId + "/parties/" + p.dealPartyId + "/portal-link", { securityRoleId: roleId ? Number(roleId) : null });
+          }).then(function (r) {
             d.busy(false);
             $form.html("<p>Send this link to " + esc(p.contactName) + " (valid " + r.expiresHours + " hours, once). They choose a password, then see this deal in My deals." +
               " Their login: <b>" + esc(r.email) + "</b>.</p><input class=\"input deal-link-box\" readonly value=\"" + esc(r.link) + "\">" +
