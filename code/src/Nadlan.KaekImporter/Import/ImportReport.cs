@@ -74,11 +74,9 @@ public sealed class ImportReport
         (Count(ParcelResult.CheckFailed) > 0 ? $", {Count(ParcelResult.CheckFailed)} failed." : ".");
 
     /// <param name="folder">Where to write; default Documents\Nadlan\KAEK imports.</param>
-    public async Task<string> WriteCsvAsync(DateTime startedLocal, string? folder = null)
+    /// <param name="fallbackFolder">Where to write when <paramref name="folder"/> refuses; default the importer's own folder (<see cref="LogFiles"/>).</param>
+    public async Task<string> WriteCsvAsync(DateTime startedLocal, string? folder = null, string? fallbackFolder = null)
     {
-        folder ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Nadlan", "KAEK imports");
-        Directory.CreateDirectory(folder);
-        var path = Path.Combine(folder, $"kaek-import-{startedLocal:yyyyMMdd-HHmmss}.csv");
 
         var csv = new StringBuilder("KAEK,Result,ParcelId,AreaSqm,OverlapsWith,Message,Stage\r\n");
         foreach (var r in _rows)
@@ -109,9 +107,7 @@ public sealed class ImportReport
             csv.Append(Cell(road)).Append(",Skipped (road / special property),,,,,\r\n");
         }
 
-        // BOM so Excel opens the Greek text correctly.
-        await File.WriteAllTextAsync(path, csv.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-        return path;
+        return await LogFiles.WriteAsync(folder, $"kaek-import-{startedLocal:yyyyMMdd-HHmmss}.csv", csv.ToString(), fallbackFolder); // BOM: LogFiles
     }
 
     // ="..." stops Excel turning the 12-digit KAEK into 1.21E+11.

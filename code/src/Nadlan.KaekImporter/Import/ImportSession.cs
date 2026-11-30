@@ -164,9 +164,9 @@ public sealed class ImportSession
         {
             csv = await Report.WriteCsvAsync(_started, _reportFolder);
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            await _site.LogAsync("Could not write the report file: " + ex.Message, "err");
+            await _site.LogAsync("Could not write the report file (Documents and the importer's own folder both refused): " + ex.Message, "err");
         }
 
         await _site.CountsAsync(Report.Counts);

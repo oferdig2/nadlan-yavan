@@ -67,7 +67,8 @@ public sealed record RecordsProgress(int Done, int Total, string? Current, int O
 public sealed class RecordsRun(ICadastreSite site, CadastreLocationGate location, IRecordsSink sink, IRecordsPanel panel, TextWriter console,
     string? logFolder = null,
     Func<byte[], SummaryData>? readSummary = null, int? unitCap = CadastreFetcher.DefaultUnitCap,
-    Func<byte[], DescriptiveExtractData>? readExtract = null, Func<byte[], SpatialExtractData>? readDiagram = null)
+    Func<byte[], DescriptiveExtractData>? readExtract = null, Func<byte[], SpatialExtractData>? readDiagram = null,
+    string? logFallbackFolder = null)
 {
     public const int MaxKaeks = 300;
     private const int MaxFailuresInARow = 3;
@@ -251,15 +252,12 @@ public sealed class RecordsRun(ICadastreSite site, CadastreLocationGate location
     {
         try
         {
-            var folder = logFolder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Nadlan", "KAEK imports");
-            Directory.CreateDirectory(folder);
-            var path = Path.Combine(folder, $"kaek-records-{startedLocal:yyyyMMdd-HHmmss}.csv");
-            await File.WriteAllTextAsync(path, _csv.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
-            return path;
+            // Documents\Nadlan\KAEK imports, else the importer's own folder (Windows may refuse Documents: LogFiles).
+            return await Import.LogFiles.WriteAsync(logFolder, $"kaek-records-{startedLocal:yyyyMMdd-HHmmss}.csv", _csv.ToString(), logFallbackFolder);
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            console.WriteLine("Could not write the records log: " + ex.Message);
+            console.WriteLine("Could not write the records log (Documents and the importer's own folder both refused): " + ex.Message);
             return null;
         }
     }
