@@ -356,6 +356,13 @@ public partial class AnalyticsEndpointTests
         Assert.Equal(404, (await SendAsync("GET", $"/api/files?attachedToType=DealTask&attachedToId={s.TaskBuyer}", cookie: dealer)).Status);
         Assert.Equal(200, (await SendAsync("GET", $"/api/deals/{myDeal}", cookie: dealer)).Status);
 
+        // The Admin's customer already has a portal login. The dealer may add them to their own deal, but a new password link
+        // for that login would hand over the account and the Admin's deal with it: only an Admin (review 2026-11-30).
+        var theirCustomer = await AddPartyAsync(dealer, myDeal, s.BuyerContact, "BUYER");
+        var (resetStatus, reset, _) = await SendAsync("POST", $"/api/deals/{myDeal}/parties/{theirCustomer}/portal-link", new { }, cookie: dealer);
+        Assert.Equal(403, resetStatus);
+        Assert.Equal("PORTAL_RESET_ADMIN_ONLY", reset.GetProperty("error").GetString());
+
         var all = Ids((await SendAsync("GET", "/api/deals", cookie: s.Admin)).Body, "dealId");
         Assert.Contains(myDeal, all);
         Assert.Contains(s.DealId, all);

@@ -407,6 +407,15 @@ public sealed class DealService
                 throw new DomainValidationException("USER_IS_STAFF",
                     $"{party.ContactName} has an office login: no portal link for it. Their password link is in Admin > Users.");
             }
+
+            // A new password link for a login that already exists hands over the account - with every deal it is a party on,
+            // not only this one. So only an Admin (review 2026-11-30: a deal creator could otherwise add someone else's
+            // customer to their own deal, reset the password and read the other deal).
+            if (!me.IsAdmin)
+            {
+                throw new ForbiddenException("PORTAL_RESET_ADMIN_ONLY",
+                    $"{party.ContactName} already has a login. Only an Admin can send them a new password link.");
+            }
         }
         else
         {
