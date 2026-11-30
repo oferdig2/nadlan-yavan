@@ -7,7 +7,8 @@ namespace Nadlan.Persistence.MySql.Reference;
 
 public sealed class MySqlReferenceAdminStore : IReferenceAdminStore
 {
-    private sealed record Table(string Name, string IdColumn, string? ColorColumn = null, string? CategoryColumn = null, bool HasCountry = false);
+    private sealed record Table(string Name, string IdColumn, string? ColorColumn = null, string? CategoryColumn = null, bool HasCountry = false,
+        bool HasSystem = false);
 
     // Fixed map: table/column names never come from input.
     private static readonly Dictionary<ReferenceTable, Table> Tables = new()
@@ -15,9 +16,11 @@ public sealed class MySqlReferenceAdminStore : IReferenceAdminStore
         [ReferenceTable.AssetStatus] = new("asset_status", "asset_status_id", ColorColumn: "map_color"),
         [ReferenceTable.PropertyType] = new("property_type", "property_type_id"),
         [ReferenceTable.PortfolioType] = new("portfolio_type", "portfolio_type_id"),
-        [ReferenceTable.ContactRole] = new("contact_role", "contact_role_id"),
+        [ReferenceTable.ContactRole] = new("contact_role", "contact_role_id", HasSystem: true),
         [ReferenceTable.FileType] = new("file_type", "file_type_id", CategoryColumn: "category"),
         [ReferenceTable.GeographicArea] = new("geographic_area", "geographic_area_id", HasCountry: true),
+        [ReferenceTable.DealStatus] = new("deal_status", "deal_status_id", ColorColumn: "map_color"),
+        [ReferenceTable.DealTaskStatus] = new("deal_task_status", "deal_task_status_id", ColorColumn: "map_color"),
     };
 
     private readonly MySqlDatabase _db;
@@ -80,7 +83,7 @@ public sealed class MySqlReferenceAdminStore : IReferenceAdminStore
     private static string Select(Table t) => $"""
         SELECT {t.IdColumn} AS Id, code AS Code, name AS Name, is_active AS IsActive, sort_order AS SortOrder,
                {(t.ColorColumn is null ? "CAST(NULL AS CHAR(7))" : t.ColorColumn)} AS Color,
-               {(t.CategoryColumn is null ? "CAST(NULL AS CHAR(20))" : t.CategoryColumn)} AS Category
+               {(t.CategoryColumn is null ? "CAST(NULL AS CHAR(20))" : t.CategoryColumn)} AS Category{(t.HasSystem ? ", is_system AS IsSystem" : "")}
         FROM {t.Name}
         """;
 }

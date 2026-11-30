@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GreekPlot — Deal</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/jquery-ui@1.14.1/dist/themes/base/jquery-ui.min.css" integrity="sha384-zR/jkclV8JzpZv6ONtyAg2c/SJQRL8k3ZYyDf2O9XGHO16FV9l6/kEdN4IGkspLj" crossorigin="anonymous" />
+  <link rel="stylesheet" href="/css/app.css" />
+  <link rel="stylesheet" href="/css/forms.css" />
+  <link rel="stylesheet" href="/css/admin.css" />
+  <link rel="stylesheet" href="/css/files.css" />
+  <link rel="stylesheet" href="/css/auth.css" />
+  <link rel="stylesheet" href="/css/deals.css" />
+</head>
+<!-- One deal for its manager (Admin, or its creator): ?id=12. ?newFromAsset=5 starts a deal for that Asset (after a click).
+     Price and internal notes are the office's; the parties see only their tasks in the portal (portal.html). -->
+<body class="admin-body deals-body">
+  <header class="app-header">
+    <span class="app-title">GreekPlot</span>
+    <a class="btn" href="/" data-requires="USE_MAP" hidden>← Map</a>
+    <a class="btn" href="/assets.html" data-requires="USE_ASSET_TABLE" hidden>Table</a>
+    <a class="btn" href="/deals.html">Deals</a>
+  </header>
+
+  <main class="deals-main" id="deal"><p class="muted">Loading…</p></main>
+
+  <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js" integrity="sha384-1H217gwSVyLSIfaLxHbE7dRb3v4mYCKbpQvzx0cegeju1MVsGrX5xXxAvs/HgeFs" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jquery-ui@1.14.1/dist/jquery-ui.min.js" integrity="sha384-SStJQoPipVtHHnIgUfDI+jTAbSyU+HMbhwt2XRRNpLIRFg9VguopT6Y4+cdOlkqg" crossorigin="anonymous"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/formatters.js"></script>
+  <script src="/js/session.js"></script>
+  <script src="/js/reference-data.js"></script>
+  <script src="/js/dialog.js"></script>
+  <script src="/js/entity-selector.js"></script>
+  <script src="/js/entity-relation-editor.js"></script>
+  <script src="/js/contact-editor.js"></script>
+  <script src="/js/file-upload.js"></script>
+  <script src="/js/media-inspect.js"></script>
+  <script src="/js/file-upload-zone.js"></script>
+  <script src="/js/file-card.js"></script>
+  <script src="/js/file-metadata-editor.js"></script>
+  <script src="/js/files-dialog.js"></script>
+  <script src="/js/history-dialog.js"></script>
+  <script src="/js/deal-page.js"></script>
+</body>
+</html>

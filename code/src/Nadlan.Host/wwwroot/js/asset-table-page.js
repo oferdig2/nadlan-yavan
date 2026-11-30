@@ -71,7 +71,11 @@
     { key: "sea", label: "Sea", cls: "col-sea", sortValue: function (r) { return r.seaMetres === null || r.seaMetres === undefined ? Number.MAX_VALUE : r.seaMetres; },
       html: function (r) { return r.seaMetres === null || r.seaMetres === undefined ? "<span class=\"muted\">—</span>" : esc(Nadlan.format.seaDistance(r.seaMetres).replace(" to the sea", "")); } },
     { key: "files", label: "Files", cls: "col-files", action: true,
-      html: function () { return "<button type=\"button\" class=\"btn btn-small\" tabindex=\"-1\" data-files>Files</button>"; } }
+      html: function (r) {
+        return "<button type=\"button\" class=\"btn btn-small\" tabindex=\"-1\" data-files>Files</button>" +
+          // A deal starts from an Asset (owner, 2026-11-23): deal.html asks before it creates one.
+          (Nadlan.session.can("CREATE_DEALS") && r.assetId ? " <a class=\"btn btn-small\" tabindex=\"-1\" href=\"/deal.html?newFromAsset=" + r.assetId + "\" target=\"_blank\" rel=\"noopener\" title=\"Start a deal for this asset\">+ Deal</a>" : "");
+      } }
   ];
 
   // Who manages and who owns each Asset (owner, 2026-10-31, N1) - Admin / Data person only; an Agent's table has neither.

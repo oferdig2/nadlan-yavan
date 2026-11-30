@@ -134,7 +134,9 @@
 
   /**
    * @param {File} file
-   * @param {{ attachedToType: string, attachedToId: number, fileTypeId: number }} target
+   * @param {{ attachedToType: string, attachedToId: number, fileTypeId: number, startUrl: string=, uploadsUrl: string= }} target
+   *        startUrl / uploadsUrl: another API for the same flow (the deals portal: /api/portal/...); then no preview
+   *        image or media data is stored (those are /api/files calls)
    * @param {{ onProgress: function(number, number): void, onState: function(string, string=): void }} handlers
    *        onProgress(bytesSent, totalBytes);
    *        onState("queued"|"uploading"|"waiting"|"completing"|"done"|"failed"|"cancelled", message)
@@ -151,6 +153,7 @@
     var autoRetries = 0;          // automatic retries since the connection last worked
     var ticket = null;            // this file's place in the page-wide line
     var resolveDone, rejectDone;
+    var uploadsUrl = target.uploadsUrl || "/api/files/uploads";
     var promise = new Promise(function (res, rej) { resolveDone = res; rejectDone = rej; });
     promise.catch(function () { /* the caller watches onState; avoid unhandled-rejection noise */ });
 
@@ -166,7 +169,7 @@
     }
 
     function fetchUrls(numbers) {
-      return Nadlan.api.post("/api/files/uploads/" + session.fileAttachmentId + "/part-urls", { partNumbers: numbers })
+      return Nadlan.api.post(uploadsUrl + "/" + session.fileAttachmentId + "/part-urls", { partNumbers: numbers })
         .then(function (list) { list.forEach(function (p) { urls[p.partNumber] = p.url; }); });
     }
 
@@ -246,7 +249,7 @@
     function complete() {
       handlers.onState("completing");
       var parts = Object.keys(etags).map(function (k) { return { partNumber: Number(k), eTag: etags[k] }; });
-      return Nadlan.api.post("/api/files/uploads/" + session.fileAttachmentId + "/complete", { parts: parts });
+      return Nadlan.api.post(uploadsUrl + "/" + session.fileAttachmentId + "/complete", { parts: parts });
     }
 
     function fail(err) {
@@ -284,9 +287,9 @@
           }
           return complete().then(function (r) {
             if (cancelled) { return null; } // the server removes a file whose upload was cancelled mid-complete
-            return storeThumbnail(r.fileAttachmentId, file).then(function () {
+            return (target.uploadsUrl ? Promise.resolve() : storeThumbnail(r.fileAttachmentId, file)).then(function () {
               // N3: what is inside the photo / video, read from the local file (Map drop stores its own reading).
-              return target.attachedToType === "MapDrop" ? null : storeMediaData(r.fileAttachmentId, file);
+              return target.attachedToType === "MapDrop" || target.uploadsUrl ? null : storeMediaData(r.fileAttachmentId, file);
             }).then(function () {
               handlers.onState("done");
               resolveDone(r.fileAttachmentId);
@@ -299,20 +302,20 @@
     function retry() { run(session ? resumeOrRestart : createSession); }
 
     function createSession() {
-      return Nadlan.api.post("/api/files/uploads", {
+      return Nadlan.api.post(target.startUrl || uploadsUrl, {
         attachedToType: target.attachedToType, attachedToId: target.attachedToId, fileTypeId: target.fileTypeId,
         fileName: file.name, mimeType: file.type || null, fileSize: file.size
       }).then(function (s) {
         session = s;
         if (cancelled) { // Cancel was pressed before the server answered: drop the session it just created
-          Nadlan.api.del("/api/files/uploads/" + s.fileAttachmentId).catch(function () { /* sweeper cleans up */ });
+          Nadlan.api.del(uploadsUrl + "/" + s.fileAttachmentId).catch(function () { /* sweeper cleans up */ });
         }
       });
     }
 
     // Resume: S3 is the source of truth for which parts arrived.
     function resyncParts() {
-      return Nadlan.api.get("/api/files/uploads/" + session.fileAttachmentId + "/parts").then(function (parts) {
+      return Nadlan.api.get(uploadsUrl + "/" + session.fileAttachmentId + "/parts").then(function (parts) {
         etags = {};
         partBytes = {};
         parts.forEach(function (p) {
@@ -353,7 +356,7 @@
         handlers.onState("cancelled");
         rejectDone({ cancelled: true });
         if (session) {
-          Nadlan.api.del("/api/files/uploads/" + session.fileAttachmentId).catch(function (err) {
+          Nadlan.api.del(uploadsUrl + "/" + session.fileAttachmentId).catch(function (err) {
             // Too late: the upload had already finished and the file was kept - report it, so the gallery shows it.
             if (err.code === "FILE_NOT_UPLOADING") { handlers.onState("done", err.message); }
             /* anything else: the sweeper / lifecycle rule cleans up */

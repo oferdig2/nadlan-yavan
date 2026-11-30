@@ -20,6 +20,7 @@ using Nadlan.Host.Portfolios;
 using Nadlan.Host.Presentation;
 using Nadlan.Host.Reference;
 using Nadlan.Host.Work;
+using Nadlan.Host.Deals;
 using Nadlan.Persistence.MySql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -74,6 +75,7 @@ app.MapAdminEndpoints();
 app.MapMachineEndpoints();
 app.MapMapLinkEndpoints(); // "paste a Google Maps link": follows a short share link (Google hosts only)
 app.MapWorkEndpoints(); // work requests for contractors (Nadlan.Host/Work)
+app.MapDealsEndpoints(); // deals: the office's pages and the parties' portal (Nadlan.Host/Deals)
 app.MapAnalyticsEndpoints(); // in-house analytics: the reports (Nadlan.Host/Analytics); the page sends to /api/present-link/events
 
 app.Run();

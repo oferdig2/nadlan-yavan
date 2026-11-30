@@ -664,11 +664,12 @@
     window.dispatchEvent(new Event("resize")); // the map takes the freed space
   });
 
-  // Without USE_MAP the map is not for this user (an Agent works in the Asset table): nothing of the map loads.
-  Nadlan.session.ready.then(function () {
+  // Without USE_MAP the map is not for this user (an Agent works in the Asset table): nothing of the map loads. The
+  // server already sends them to their landing page; this covers a page served before the role changed.
+  Nadlan.session.ready.then(function (me) {
     if (!Nadlan.session.can("USE_MAP")) {
-      if (Nadlan.session.can("USE_ASSET_TABLE")) {
-        window.location.replace("/assets.html");
+      if (me.homeUrl && me.homeUrl !== "/") {
+        window.location.replace(me.homeUrl);
       } else {
         setStatus("Your role doesn't include the map. Ask an admin.", true);
       }

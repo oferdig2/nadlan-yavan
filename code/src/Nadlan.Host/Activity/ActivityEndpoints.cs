@@ -7,7 +7,7 @@ namespace Nadlan.Host.Activity;
 
 public static class ActivityEndpoints
 {
-    private static readonly string[] EntityTypes = { "Parcel", "Asset", "Portfolio", "Contact", "User", "Role" };
+    private static readonly string[] EntityTypes = { "Parcel", "Asset", "Portfolio", "Contact", "User", "Role", "Deal" };
 
     /// <summary>
     /// History of one entity, newest first. Same visibility as the entity itself, and entries that would reveal something
@@ -19,7 +19,7 @@ public static class ActivityEndpoints
             IActivityLog activity, CancellationToken ct) =>
         {
             var type = EntityTypes.FirstOrDefault(t => string.Equals(t, entityType, StringComparison.OrdinalIgnoreCase))
-                ?? throw new DomainValidationException("ACTIVITY_TYPE_INVALID", "entityType must be Parcel, Asset, Portfolio, Contact, User or Role.");
+                ?? throw new DomainValidationException("ACTIVITY_TYPE_INVALID", "entityType must be Parcel, Asset, Portfolio, Contact, User, Role or Deal.");
 
             var hidePrice = false;
             var hideOwners = false;
@@ -40,8 +40,8 @@ public static class ActivityEndpoints
                 case "User":
                     if (!me.IsAdmin && me.UserId != entityId) { throw new EntityNotFoundException("User", entityId); }
                     break;
-                default: // Role
-                    if (!me.IsAdmin) { throw new EntityNotFoundException("Role", entityId); }
+                default: // Role, and Deal: a deal's history is Admin only for now (owner, 2026-11-23)
+                    if (!me.IsAdmin) { throw new EntityNotFoundException(type, entityId); }
                     break;
             }
 

@@ -84,6 +84,7 @@ public static class PersistenceRegistration
         services.AddHostedService(sp => sp.GetRequiredService<Nadlan.Host.Parcels.ParcelCoverageService>());
         services.AddSingleton<AuthService>();
         services.AddSingleton<UserAdminService>();
+        Nadlan.Host.Deals.DealsModule.AddDealsModule(services); // deals and the parties' portal (Nadlan.Host/Deals, migration 031)
         Nadlan.Host.Work.WorkModule.AddWorkModule(services); // work requests for contractors: its stores and services (Nadlan.Host/Work)
         Nadlan.Host.Presentation.PresentationLinkEndpoints.AddPresentationLinks(services); // public presentation links (migration 025)
         Nadlan.Host.Analytics.AnalyticsModule.AddAnalytics(services); // in-house analytics of public links: its store, geo, job (Nadlan.Host/Analytics)

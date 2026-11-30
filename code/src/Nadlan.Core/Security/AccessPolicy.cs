@@ -1,4 +1,5 @@
 using Nadlan.Core.Assets;
+using Nadlan.Core.Deals;
 using Nadlan.Core.Files;
 using Nadlan.Core.Validation;
 
@@ -31,11 +32,14 @@ public sealed class AccessPolicy
 {
     private readonly IAccessStore _access;
     private readonly IAssetStore _assets;
+    private readonly IDealStore? _deals;
 
-    public AccessPolicy(IAccessStore access, IAssetStore assets)
+    /// <param name="deals">the deals tables, for files on a deal or a deal task; without it nobody sees those files</param>
+    public AccessPolicy(IAccessStore access, IAssetStore assets, IDealStore? deals = null)
     {
         _access = access;
         _assets = assets;
+        _deals = deals;
     }
 
     // ---- Pages --------------------------------------------------------------------------------------------------
@@ -237,9 +241,25 @@ public sealed class AccessPolicy
                 // Not assigned yet: every Map drop user sees and handles all of them (one drops, another assigns).
                 var mapDrop = u.Has(Permissions.MapDrop);
                 return new ObjectRights(mapDrop, mapDrop);
+            case FileTargetTypes.Deal:
+            case FileTargetTypes.DealTask:
+                // Through the Files API only the deal manager (Admin, or its creator); parties use the portal (PortalEndpoints).
+                var manages = await ManagesDealAsync(u, attachedToType, attachedToId, ct);
+                return new ObjectRights(manages, manages);
             default:
                 return ObjectRights.None;
         }
+    }
+
+    /// <summary>The file target is a deal (or one of its tasks) this user manages: Admin, or its creator with CREATE_DEALS.</summary>
+    private async Task<bool> ManagesDealAsync(UserAccess u, string attachedToType, long attachedToId, CancellationToken ct)
+    {
+        if (_deals is null || await _deals.DealIdOfTargetAsync(FileTargetTypes.Normalize(attachedToType)!, attachedToId, ct) is not long dealId)
+        {
+            return false;
+        }
+
+        return await _deals.GetAsync(dealId, ct) is { } deal && DealRules.MayManage(u, deal);
     }
 
     public async Task<ObjectRights> RequireFileTargetViewAsync(UserAccess u, string attachedToType, long attachedToId, CancellationToken ct = default)

@@ -68,7 +68,7 @@ public sealed class FileService
     {
         EnsureConfigured();
         var targetType = FileTargetTypes.Normalize(request.AttachedToType)
-            ?? throw new DomainValidationException("FILE_TARGET_INVALID", "Files can be attached to a Parcel, Asset, Portfolio, Contact or User.");
+            ?? throw new DomainValidationException("FILE_TARGET_INVALID", "Files can be attached to a Parcel, Asset, Portfolio, Contact, User, deal or deal task.");
         if (!await _targets.ExistsAsync(targetType, request.AttachedToId, ct))
         {
             throw new DomainValidationException("FILE_TARGET_NOT_FOUND", $"{targetType} {request.AttachedToId} does not exist.");
