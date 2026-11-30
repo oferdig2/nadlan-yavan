@@ -9,7 +9,23 @@
 
 .deal-section { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
 .deal-section > h2 { font-size: 16px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.deal-section > h2 .btn { margin-left: auto; }
+.deal-tools { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Folding (owner, 2026-11-30): a folded section or task shows one summary line instead of its body */
+.deal-fold-all { display: flex; justify-content: flex-end; gap: 6px; margin-bottom: 8px; }
+.deal-toggle { border: 0; background: none; padding: 0; width: 20px; cursor: pointer; color: var(--muted); font-size: 14px; line-height: 1; transition: transform .15s; }
+.folded > h2 > .deal-toggle, .deal-task.folded > .deal-task-head > .deal-toggle { transform: rotate(-90deg); }
+.deal-sec-title, .deal-task-head strong[data-toggle] { cursor: pointer; }
+.deal-summary { display: none; flex: 1 1 240px; min-width: 0; font-size: 14px; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deal-section.folded > h2 { margin-bottom: 0; }
+.deal-section.folded > h2 > .deal-summary, .deal-task.folded .deal-summary { display: block; }
+.deal-section.folded > .deal-body, .deal-task.folded > .deal-task-body, .deal-task.folded .deal-task-tools { display: none; }
+.deal-task.folded .deal-task-head strong { flex: 0 1 auto; }
+.deal-task-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.deal-status { display: inline-flex; align-items: center; gap: 5px; }
+.deal-status i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.deal-notes-mark { cursor: help; }
+.deal-task-dates { font-size: 12px; margin: 2px 0 4px; }
 .deal-head { display: grid; grid-template-columns: 2fr 1fr 1fr 90px; gap: 8px 12px; align-items: end; }
 .deal-head label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 .deal-head .wide { grid-column: 1 / -1; }

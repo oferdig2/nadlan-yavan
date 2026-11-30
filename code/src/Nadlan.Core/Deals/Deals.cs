@@ -120,6 +120,9 @@ public sealed record DealTask
     public string? InternalNote { get; init; }
     public DateTime UpdatedUtc { get; init; }
     public DateTime? DoneUtc { get; init; }
+
+    /// <summary>When the status last changed (set on create, and by an update that changes the status).</summary>
+    public DateTime StatusUtc { get; init; }
 }
 
 public sealed record DealTaskRole

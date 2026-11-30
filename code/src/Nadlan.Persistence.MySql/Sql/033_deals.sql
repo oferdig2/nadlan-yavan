@@ -209,6 +209,7 @@ CREATE TABLE deal_task (
   created_utc DATETIME(3) NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
   updated_utc DATETIME(3) NOT NULL DEFAULT (UTC_TIMESTAMP(3)),
   done_utc DATETIME(3) NULL,
+  status_utc DATETIME(3) NOT NULL DEFAULT (UTC_TIMESTAMP(3)) COMMENT 'when the status last changed (the deal page, owner 2026-11-30)',
   PRIMARY KEY (deal_task_id),
   KEY ix_deal_task_deal (deal_id, sort_order),
   CONSTRAINT fk_deal_task_deal FOREIGN KEY (deal_id) REFERENCES deal (deal_id) ON DELETE CASCADE,

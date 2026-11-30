@@ -48,7 +48,7 @@ public sealed class MySqlDealStore : IDealStore
     private const string TaskSelect = """
         SELECT t.deal_task_id, t.deal_id, t.deal_task_template_id, t.name, t.description, t.group_name, t.sort_order, t.deal_task_status_id,
                s.name AS status_name, s.map_color AS status_color, s.is_closed AS status_is_closed,
-               t.waiting_for_role_id, w.name AS waiting_for_role_name, t.reference_text, t.party_note, t.internal_note, t.updated_utc, t.done_utc
+               t.waiting_for_role_id, w.name AS waiting_for_role_name, t.reference_text, t.party_note, t.internal_note, t.updated_utc, t.done_utc, t.status_utc
         FROM deal_task t
         JOIN deal_task_status s ON s.deal_task_status_id = t.deal_task_status_id
         LEFT JOIN contact_role w ON w.contact_role_id = t.waiting_for_role_id
@@ -321,7 +321,8 @@ public sealed class MySqlDealStore : IDealStore
         var dealId = await conn.ExecuteScalarAsync<long>(new CommandDefinition("SELECT deal_id FROM deal_task WHERE deal_task_id = @dealTaskId FOR UPDATE",
             new { dealTaskId }, tx, cancellationToken: ct));
         await conn.ExecuteAsync(new CommandDefinition("""
-            UPDATE deal_task SET name = @Name, description = @Description, group_name = @GroupName, sort_order = @SortOrder,
+            UPDATE deal_task SET status_utc = IF(deal_task_status_id = @DealTaskStatusId, status_utc, UTC_TIMESTAMP(3)), -- first: SET reads the new values after
+                   name = @Name, description = @Description, group_name = @GroupName, sort_order = @SortOrder,
                    deal_task_status_id = @DealTaskStatusId, waiting_for_role_id = @WaitingForRoleId, reference_text = @ReferenceText,
                    party_note = @PartyNote, internal_note = @InternalNote,
                    done_utc = IF((SELECT is_closed FROM deal_task_status WHERE deal_task_status_id = @DealTaskStatusId) = 1, COALESCE(done_utc, UTC_TIMESTAMP(3)), NULL),
