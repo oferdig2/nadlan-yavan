@@ -383,6 +383,10 @@ public sealed class ParcelCadastreService
                 {
                     reason = "being edited right now";
                 }
+                catch (EntityNotFoundException)
+                {
+                    reason = "deleted meanwhile";
+                }
             }
 
             if (reason is null) { accepted++; } else { skipped.Add(new AcceptSmallSkip(p.ProposalId, p.ParcelId, p.RegistryId, reason)); }

@@ -144,7 +144,7 @@ public sealed class ImportSession
         await _site.LogAsync($"{parcel.RegistryId}: {text}{note}", logKind);
         await _site.CountsAsync(Report.Counts);
         _console.WriteLine($"{parcel.RegistryId}  check {result.Outcome}  {result.Message}");
-        CountNadlan(result.Outcome != CheckOutcome.ServerError);
+        CountNadlan(row != ParcelResult.CheckFailed); // any failed check counts, not only 5xx (review 2026-11-30)
     }
 
     private void CountNadlan(bool ok)

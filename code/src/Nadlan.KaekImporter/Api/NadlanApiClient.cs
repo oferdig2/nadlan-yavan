@@ -16,7 +16,7 @@ public sealed record AreaKaeks(int AreaId, int Total, int AlreadyFetched, IReadO
 public sealed record ExistingParcel(string RegistryId, bool IsProvisional, IReadOnlyList<IReadOnlyList<LonLat>> Rings, long ParcelId = 0);
 
 /// <summary>
-/// What GreekPlot said about one check of a Parcel it already has (<c>PUT api/parcels/{id}/cadastre-check</c>, migration 034).
+/// What GreekPlot said about one check of a Parcel it already has (<c>PUT api/parcels/{id}/cadastre-check</c>, migration 033).
 /// Unsupported = the server is older (no such call yet); Unauthorized = the token was refused; Failed = any other refusal.
 /// </summary>
 public enum CheckOutcome { Unchanged, StageUpdated, ProposalFiled, KaekMismatch, NotFound, Failed, ServerError, Unsupported, Unauthorized }
@@ -239,7 +239,16 @@ public sealed class NadlanApiClient : INadlanParcels, IDisposable
             var text = await response.Content.ReadAsStringAsync(ct);
             if (response.IsSuccessStatusCode)
             {
-                var reply = JsonSerializer.Deserialize<CheckDto>(text, Json);
+                CheckDto? reply;
+                try
+                {
+                    reply = JsonSerializer.Deserialize<CheckDto>(text, Json);
+                }
+                catch (JsonException)
+                {
+                    return new CheckResult(CheckOutcome.Failed, null, "GreekPlot's reply could not be read.");
+                }
+
                 var outcome = Enum.TryParse<CheckOutcome>(reply?.Outcome, out var o) && o <= CheckOutcome.NotFound ? o : CheckOutcome.Failed;
                 return new CheckResult(outcome, reply?.DifferenceSqm, reply?.Note ?? (outcome == CheckOutcome.Failed ? "Unknown reply: " + reply?.Outcome : null));
             }
@@ -254,7 +263,7 @@ public sealed class NadlanApiClient : INadlanParcels, IDisposable
             if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed && error is null)
             {
                 return new CheckResult(CheckOutcome.Unsupported, null,
-                    "this GreekPlot server can't check existing parcels yet (it needs the update with database change 034).");
+                    "this GreekPlot server can't check existing parcels yet (it needs the update with database change 033).");
             }
 
             var firstLine = text.Split('\n', 2)[0].Trim();
@@ -278,7 +287,7 @@ public sealed class NadlanApiClient : INadlanParcels, IDisposable
             officialAreaSqm = Math.Round((decimal)areaSqm, 2),
             notes,
             acceptOverlaps = true,
-            // The Cadastre stage the click request answers for (GreekPlot with migration 034 keeps it; older ones ignore it).
+            // The Cadastre stage the click request answers for (GreekPlot with migration 032/033 keeps it; older ones ignore it).
             cadastralStage,
             cadastralStageSeenUtc = seenUtc,
             cadastralStageRequest = cadastralStage is null ? null : Ktimanet.KtimanetClick.RequestOf(cadastralStage),

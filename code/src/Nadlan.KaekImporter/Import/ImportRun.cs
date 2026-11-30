@@ -199,10 +199,19 @@ public sealed class ImportRun
         CancellationToken ct)
     {
         var centre = view.Extent.Centre;
-        var todo = existing
-            .Select(p => (Parcel: p, Inside: PolygonMath.InsidePoint(Egsa87.FromWgs84(p.Rings))))
+        var e = view.Extent;
+        bool InView(EgsaPoint p) => p.X >= e.Left && p.X <= e.Right && p.Y >= e.Bottom && p.Y <= e.Top;
+        // The list from GreekPlot covers a box wider than the view: a parcel whose inside point is outside the view is not
+        // checked (review 2026-11-30: it may sit in the other layer's area and answer "nothing" - a false NotFound).
+        var all = existing.Select(p => (Parcel: p, Inside: PolygonMath.InsidePoint(Egsa87.FromWgs84(p.Rings)))).ToList();
+        var todo = all
+            .Where(x => x.Inside is not { } i || InView(i.Point))
             .OrderBy(x => x.Inside is { } i ? Distance(i.Point, centre) : double.MaxValue)
             .ToList();
+        if (todo.Count < all.Count)
+        {
+            await _site.LogAsync($"{all.Count - todo.Count} parcels already in GreekPlot lie mostly outside this view: not checked.");
+        }
         var siteErrors = 0;
         var done = 0;
         foreach (var (parcel, inside) in todo)
@@ -252,6 +261,7 @@ public sealed class ImportRun
             catch (ChecksUnsupportedException ex)
             {
                 await _site.LogAsync(ex.Message, "warn");
+                await PauseAsync(_settings.MinParcelDelay, _settings.MaxParcelDelay, ct); // the sweep's first click is a new request
                 break; // an older GreekPlot: the sweep for new parcels still runs
             }
 
