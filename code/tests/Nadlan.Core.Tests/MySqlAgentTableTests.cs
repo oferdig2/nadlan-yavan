@@ -188,6 +188,8 @@ public class MySqlAgentTableTests : IClassFixture<ScratchMySql>
 
             // Back to version 17 - what production has - plus a role an Admin made there, then 018 again.
             await c.ExecuteAsync("""
+                DROP TABLE parcel_geometry_proposal;
+                DELETE FROM schema_version WHERE version = 33;
                 DROP TABLE parcel_cadastre_stage, cadastre_document, cadastre_title_citation, cadastre_area_change;
                 DELETE FROM schema_version WHERE version = 32;
                 DROP TABLE cadastre_act_party, cadastre_act, cadastre_owner, cadastre_fetch;
