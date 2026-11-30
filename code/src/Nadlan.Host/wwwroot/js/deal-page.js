@@ -29,17 +29,24 @@
   function statusChip(name, color) { return "<span class=\"deal-status\"><i style=\"background:" + colorOf(color) + "\"></i>" + esc(name) + "</span>"; }
 
   // ---- folding (owner, 2026-11-30): every section and every task folds to one summary line ---------------------------
-  // Remembered per deal in this browser only (a convenience; nothing is saved on the server). Folding never re-renders,
+  // Nothing is saved on the server or in the browser. Folding never re-renders, so a half-typed field elsewhere stays.
   // so a half-typed field elsewhere on the page stays as it is.
+  // How the page opens (owner, 2026-11-30): everything folded. A new deal (no tasks yet) opens its first section, the
+  // Deal; a deal with tasks opens the Tasks section with each task folded. What is folded / unfolded by hand holds while
+  // the page is open (saves re-render it), not across visits.
   var folded = {};
-  function foldKey() { return "nadlan.deal.folded." + dealId; }
-  function loadFolded() { try { folded = JSON.parse(window.localStorage.getItem(foldKey()) || "{}") || {}; } catch (e) { folded = {}; } }
-  function saveFolded() { try { window.localStorage.setItem(foldKey(), JSON.stringify(folded)); } catch (e) { /* private window: not remembered */ } }
+  function isFolded(k) {
+    if (Object.prototype.hasOwnProperty.call(folded, k)) { return folded[k]; }
+    var hasTasks = view.tasks.length > 0;
+    if (k === "sec:deal") { return hasTasks; }
+    if (k === "sec:tasks") { return !hasTasks; }
+    return true;
+  }
   function foldButton(isFolded) {
     return "<button type=\"button\" class=\"deal-toggle\" data-toggle aria-expanded=\"" + !isFolded + "\" title=\"Fold / unfold\">▾</button>";
   }
   function section(key, title, summary, tools, body) {
-    var k = "sec:" + key, f = !!folded[k];
+    var k = "sec:" + key, f = isFolded(k);
     return "<section class=\"deal-section" + (f ? " folded" : "") + "\" data-fold=\"" + k + "\"><h2>" + foldButton(f) +
       "<span class=\"deal-sec-title\" data-toggle>" + title + "</span><span class=\"deal-summary\">" + summary + "</span>" +
       (tools ? "<span class=\"deal-tools\">" + tools + "</span>" : "") + "</h2><div class=\"deal-body\">" + body + "</div></section>";
@@ -224,7 +231,7 @@
     var t = entry.task;
     var mine = docs.filter(function (d) { return d.dealTaskId === t.dealTaskId; });
     var lastDoc = latest(mine.map(function (d) { return d.uploadedUtc; }));
-    var k = "task:" + t.dealTaskId, f = !!folded[k];
+    var k = "task:" + t.dealTaskId, f = isFolded(k);
     var roleNames = entry.roles.map(function (r) { return esc(r.roleName) + (r.canUpload ? " ↑" : ""); }).join(", ");
     // Folded: status (and since when) · documents (and the newest one's day) · the roles in play.
     var summary = statusChip(t.statusName, t.statusColor) + " <span class=\"muted\">since " + esc(day(t.statusUtc)) + "</span> · " +
@@ -305,22 +312,19 @@
   function setFold($el, isFolded) {
     $el.toggleClass("folded", isFolded);
     $el.find(".deal-toggle").first().attr("aria-expanded", String(!isFolded));
-    if (isFolded) { folded[$el.data("fold")] = true; } else { delete folded[$el.data("fold")]; }
+    folded[$el.data("fold")] = isFolded;
   }
   $main.on("click", "[data-toggle]", function () {
     var $el = $(this).closest("[data-fold]");
     setFold($el, !$el.hasClass("folded"));
-    saveFolded();
   });
   $main.on("click", "[data-act=fold-all], [data-act=unfold-all]", function () {
     var fold = $(this).data("act") === "fold-all";
     $main.find("[data-fold]").each(function () { setFold($(this), fold); });
-    saveFolded();
   });
   $main.on("click", "[data-act=fold-tasks], [data-act=unfold-tasks]", function () {
     var fold = $(this).data("act") === "fold-tasks";
     $main.find(".deal-task[data-fold]").each(function () { setFold($(this), fold); });
-    saveFolded();
   });
 
   function setAssets(ids) { api(Nadlan.api.put("/api/deals/" + dealId + "/assets", { assetIds: ids })); }
@@ -609,7 +613,6 @@
       var fromAsset = Number(params.get("newFromAsset"));
       if (!dealId && fromAsset > 0) { startFromAsset(fromAsset); return null; }
       if (!dealId) { window.location.replace("/deals.html"); return null; }
-      loadFolded();
       return load();
     });
   }).catch(function (err) { $main.html("<p class=\"error\">" + esc(err.message) + "</p>"); });
