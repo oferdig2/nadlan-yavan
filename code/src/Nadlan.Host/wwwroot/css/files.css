@@ -42,6 +42,11 @@
 .file-view-btn:hover { background: var(--accent); }
 .file-view-btn svg { width: 16px; height: 16px; flex: none; }
 .thumb-strip .file-view-btn { width: 24px; height: 24px; right: 4px; bottom: 4px; }
+/* "Open" on a card in the Files dialog: only while the pointer is over the card (always on touch screens) */
+.file-open-link { position: absolute; top: 6px; right: 6px; padding: 2px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.92); color: var(--accent); font-weight: 600; text-decoration: none; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); opacity: 0; transition: opacity 0.12s; }
+.file-card:hover .file-open-link, .file-open-link:focus { opacity: 1; }
+.file-open-link:hover { text-decoration: underline; }
+@media (hover: none) { .file-open-link { opacity: 1; } }
 .thumb-strip .file-view-btn svg { width: 13px; height: 13px; }
 
 /* Media viewer: above every dialog */
