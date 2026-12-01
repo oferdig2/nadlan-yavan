@@ -20,6 +20,8 @@ public static class AdminEndpoints
         ["contact-roles"] = ReferenceTable.ContactRole,
         ["file-types"] = ReferenceTable.FileType,
         ["geographic-areas"] = ReferenceTable.GeographicArea,
+        ["deal-statuses"] = ReferenceTable.DealStatus,
+        ["deal-task-statuses"] = ReferenceTable.DealTaskStatus,
     };
 
     public sealed record ReferenceRowDto(string? Code, string? Name, bool? IsActive, int? SortOrder, string? Color, string? Category);

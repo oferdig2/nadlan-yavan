@@ -26,6 +26,9 @@
       { label: "Images", accept: "image/*", types: { image: "PHOTO", other: "PHOTO" } },
       { label: "Documents", types: { other: "OTHER" } }
     ],
+    // A deal's own documents (office only) and a deal task's (its parties see them): one box (migration 031).
+    Deal: [{ label: "Deal documents", types: { other: "DEAL_DOC" } }],
+    DealTask: [{ label: "Documents for this task", types: { other: "DEAL_DOC" } }],
     Asset: [
       { label: "Images", accept: "image/*", types: { image: "PHOTO", other: "PHOTO" } },
       { label: "Videos", accept: "video/*", types: { video: "VIDEO", other: "VIDEO" } },
@@ -121,7 +124,7 @@
         });
         $gallery.html(CATEGORY_ORDER.filter(function (c) { return byCategory[c]; }).map(function (c) {
           return "<section class=\"gallery-group\"><h4>" + esc(c) + " <span class=\"muted\">(" + byCategory[c].length + ")</span></h4>" +
-            "<div class=\"file-grid\">" + byCategory[c].map(Nadlan.renderFileCard).join("") + "</div></section>";
+            "<div class=\"file-grid\">" + byCategory[c].map(function (f) { return Nadlan.renderFileCard(f, { openLink: true }); }).join("") + "</div></section>";
         }).join("") +
           (logs ? "<div class=\"muted flight-logs\">" + logs + " drone flight log" + (logs === 1 ? "" : "s") + " (.SRT) " +
             (showLogs ? "shown. <a href=\"#\" data-act=\"toggle-logs\">Hide</a>" : "hidden. <a href=\"#\" data-act=\"toggle-logs\">Show</a>") + "</div>" : ""));
@@ -129,14 +132,28 @@
 
       $gallery.on("click", "[data-act=toggle-logs]", function (e) { e.preventDefault(); showLogs = !showLogs; render(); });
 
-      $gallery.on("click", ".file-card", function () {
+      function openFile(id) { window.open("/api/files/" + id + "/content", "_blank", "noopener"); }
+
+      // Click = the file's details; double-click = open the file (owner, 2026-11-30). The details wait a moment so a
+      // double-click doesn't open them first. The hover "Open" link is a plain link and opens the file on its own.
+      var detailsTimer = null;
+      $gallery.on("click", ".file-card", function (e) {
+        if ($(e.target).closest(".file-open-link").length) { return; }
         var id = Number($(this).data("fileId"));
         var file = files.filter(function (f) { return f.fileAttachmentId === id; })[0];
         if (!file) { return; }
-        if (!rights.canUpload) { window.open("/api/files/" + id + "/content", "_blank", "noopener"); return; } // view only
-        Nadlan.fileMetadataEditor.open(file, ref.fileTypes.filter(function (t) { return rights.categories.indexOf(t.category) >= 0; })).then(function (result) {
-          if (result) { changed = true; load(); }
-        });
+        if (!rights.canUpload) { openFile(id); return; } // view only: a click opens it
+        window.clearTimeout(detailsTimer);
+        detailsTimer = window.setTimeout(function () {
+          Nadlan.fileMetadataEditor.open(file, ref.fileTypes.filter(function (t) { return rights.categories.indexOf(t.category) >= 0; })).then(function (result) {
+            if (result) { changed = true; load(); }
+          });
+        }, 250);
+      });
+      $gallery.on("dblclick", ".file-card", function (e) {
+        if ($(e.target).closest(".file-open-link").length || !rights.canUpload) { return; } // view only: the click opened it already
+        window.clearTimeout(detailsTimer);
+        openFile(Number($(this).data("fileId")));
       });
 
       load();

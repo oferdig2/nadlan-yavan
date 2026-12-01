@@ -99,6 +99,8 @@ public static class AuthEndpoints
             allAreas = me.AllAreas,
             areaIds = me.AllAreas ? null : me.AreaIds, // the only geographic areas this user sees
             machineAdmin = Nadlan.Host.Machine.MachineAdminAccess.IsMachineAdmin(me), // admin.html: Server, Web files, Settings tabs
+            homeUrl = AppPages.Home(me)?.Url, // the landing page: the first page the role opens (null: none)
+            pages = AppPages.Open(me).Select(p => new { p.Key, p.Name, p.Url }),
         }));
 
         group.MapPost("/change-password", async (ChangePasswordDto dto, UserAccess me, AuthService auth, HttpContext http, CancellationToken ct) =>

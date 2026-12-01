@@ -13,7 +13,9 @@
     "portfolio-types": { title: "Portfolio types" },
     "contact-roles": { title: "Contact roles" },
     "file-types": { title: "File / document types", hasCategory: true },
-    "geographic-areas": { title: "Geographic areas" }
+    "geographic-areas": { title: "Geographic areas" },
+    "deal-statuses": { title: "Deal statuses", hasColor: true },
+    "deal-task-statuses": { title: "Deal task statuses", hasColor: true }
   };
 
   function show(tab) {
@@ -34,6 +36,8 @@
       Nadlan.initializeAdminDownloads($panel);
     } else if (tab === "settings") {
       Nadlan.initializeAdminSettings($panel);
+    } else if (tab === "deal-templates") {
+      Nadlan.initializeDealTemplates($panel);
     } else if (tab === "costs") {
       Nadlan.initializeAdminCosts($panel);
       if (Nadlan.initializeVideoRuns) { Nadlan.initializeVideoRuns($panel); } // the video worker's runs and costs

@@ -40,6 +40,23 @@ public static class ActivityActions
     public const string AccessGranted = "AccessGranted";
     public const string AccessRevoked = "AccessRevoked";
     public const string RoleChanged = "RoleChanged";
+
+    // Deals (migration 031): entity type "Deal".
+    public const string DealCreated = "DealCreated";
+    public const string DealEdited = "DealEdited";
+    public const string DealStatusChanged = "DealStatusChanged";
+    public const string DealPartyAdded = "DealPartyAdded";
+    public const string DealPartyRemoved = "DealPartyRemoved";
+    public const string DealTaskAdded = "DealTaskAdded";
+    public const string DealTaskEdited = "DealTaskEdited";
+    public const string DealTaskRemoved = "DealTaskRemoved";
+    public const string DealDocumentEdited = "DealDocumentEdited";
+    public const string DealPortalLinkCreated = "DealPortalLinkCreated";
+    public const string DealPortalDownload = "DealPortalDownload";
+    public const string DealPortalUpload = "DealPortalUpload";
+    public const string DealPortalFileDeleted = "DealPortalFileDeleted";
+    public const string DealAssetsChanged = "DealAssetsChanged";
+    public const string DealVisibilityChanged = "DealVisibilityChanged";
 }
 
 public sealed record ActivityEntry(string EntityType, long EntityId, string ActionType, string Summary, object? Metadata = null)

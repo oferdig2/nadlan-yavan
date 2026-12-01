@@ -12,7 +12,13 @@ public static class FileTargetTypes
     /// <summary>Map drop: not assigned yet; attached_to_id = the uploader's user id (migration 016).</summary>
     public const string MapDrop = "MapDrop";
 
-    public static readonly IReadOnlyList<string> All = new[] { Parcel, Asset, Portfolio, Contact, User, MapDrop };
+    /// <summary>A deal's own documents: office only (migration 031).</summary>
+    public const string Deal = "Deal";
+
+    /// <summary>A deal task's documents: the parties whose role is in play on the task see them (migration 031).</summary>
+    public const string DealTask = "DealTask";
+
+    public static readonly IReadOnlyList<string> All = new[] { Parcel, Asset, Portfolio, Contact, User, MapDrop, Deal, DealTask };
 
     /// <summary>Returns the canonical spelling, or null if unknown.</summary>
     public static string? Normalize(string? value)

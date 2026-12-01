@@ -449,6 +449,9 @@ public partial class WorkMySqlTests : IClassFixture<ScratchMySql>
 
     // ---- migration 021 --------------------------------------------------------------------------------------------
 
+    private static readonly string[] DealTables =
+        { "deal_status", "deal_task_status", "deal_task_template", "deal_task_template_role", "deal", "deal_asset", "deal_party", "deal_task", "deal_task_role", "deal_document", "deal_task_hidden", "deal_document_hidden" };
+
     private static readonly string[] WorkTables =
         { "work_type", "work_request", "work_request_parcel", "work_item", "work_message", "work_file", "work_track", "work_track_batch", "work_contractor_link", "work_event" };
 
@@ -466,6 +469,18 @@ public partial class WorkMySqlTests : IClassFixture<ScratchMySql>
 
             // Back to version 20 - what production had - with some data there, then 021 again (and 025-027 after it).
             await c.ExecuteAsync("""
+                DELETE FROM schema_version WHERE version = 35;
+                DROP TABLE deal_document_hidden, deal_task_hidden;
+                DELETE FROM schema_version WHERE version = 34;
+                DROP TABLE deal_document, deal_task_role, deal_task, deal_party, deal_asset, deal, deal_task_template_role, deal_task_template, deal_task_status, deal_status;
+                ALTER TABLE file_attachment DROP CHECK ck_file_attachment_target;
+                ALTER TABLE file_attachment ADD CONSTRAINT ck_file_attachment_target CHECK (attached_to_type IN ('Parcel', 'Asset', 'Portfolio', 'Contact', 'User', 'MapDrop'));
+                DELETE FROM file_type WHERE code = 'DEAL_DOC';
+                DELETE rp FROM role_permission rp JOIN permission p ON p.permission_id = rp.permission_id WHERE p.code IN ('CREATE_DEALS', 'USE_DEALS_PORTAL');
+                DELETE FROM permission WHERE code IN ('CREATE_DEALS', 'USE_DEALS_PORTAL');
+                DELETE FROM security_role WHERE code IN ('CUSTOMER', 'LAWYER');
+                DELETE FROM contact_role WHERE code IN ('BUYER', 'SELLER', 'OFFICE', 'NOTARY', 'ACCOUNTANT');
+                ALTER TABLE contact_role DROP COLUMN is_system;
                 DROP TABLE parcel_geometry_proposal;
                 DELETE FROM schema_version WHERE version = 33;
                 DROP TABLE parcel_cadastre_stage, cadastre_document, cadastre_title_citation, cadastre_area_change;
@@ -516,17 +531,18 @@ public partial class WorkMySqlTests : IClassFixture<ScratchMySql>
                 SELECT COUNT(*) FROM role_permission rp JOIN security_role r ON r.security_role_id = rp.security_role_id WHERE r.code = 'DATA_PERSON'
                 """);
 
-            Assert.Equal(new[] { "021_work_requests", "022_work_item_remarks", "023_work_track", "024_work_contractor_link", "025_presentation_link", "026_app_events", "027_analytics_page", "028_video_renditions", "029_video_captures", "030_video_original_keep", "031_cadastre_records", "032_cadastre_records_v2", "033_parcel_geometry_proposal" },
+            Assert.Equal(new[] { "021_work_requests", "022_work_item_remarks", "023_work_track", "024_work_contractor_link", "025_presentation_link", "026_app_events", "027_analytics_page", "028_video_renditions", "029_video_captures", "030_video_original_keep", "031_cadastre_records", "032_cadastre_records_v2", "033_parcel_geometry_proposal", "034_deals", "035_deal_visibility" },
                 await migrator.MigrateAsync());
             var after = await TablesAsync();
 
             Assert.Equal(before.Keys.Concat(WorkTables).Append("presentation_link").Concat(new[] { "app_event", "app_event_context", "app_event_batch", "video_rendition", "video_worker_run", "video_capture" })
                 .Concat(new[] { "cadastre_fetch", "cadastre_owner", "cadastre_act", "cadastre_act_party" })
-                .Concat(new[] { "cadastre_document", "parcel_cadastre_stage", "cadastre_area_change", "cadastre_title_citation", "parcel_geometry_proposal" }).Order(), after.Keys.Order()); // the new tables, nothing dropped
+                .Concat(new[] { "cadastre_document", "parcel_cadastre_stage", "cadastre_area_change", "cadastre_title_citation", "parcel_geometry_proposal" }).Concat(DealTables).Order(), after.Keys.Order()); // the new tables, nothing dropped
             foreach (var (table, was) in before)
             {
-                Assert.True(was.Columns == after[table].Columns, $"{table}: columns changed");
-                var added = table switch { "permission" => 4, "role_permission" => 3, "contact_role" => 1, "schema_version" => 13, _ => 0 }; // 025, 026 (Data person too), 027 (Admin only), 028, 029 (tables), 030 (a column), 031 (tables), 032 (tables; columns of 031's own tables only), 033 (a table)
+                // 034 adds one column to contact_role (is_system, the deals' Buyer / Seller / Office); nothing else changes.
+                Assert.True((table == "contact_role" ? was.Columns + ",is_system tinyint(1) NO 0" : was.Columns) == after[table].Columns, $"{table}: columns changed");
+                var added = table switch { "permission" => 6, "role_permission" => 5, "contact_role" => 6, "schema_version" => 15, "file_type" => 1, "security_role" => 2, _ => 0 }; // 025, 026 (Data person too), 027 (Admin only), 028, 029 (tables), 030 (a column), 031, 032 (cadastre tables), 033 (a table), 034 (two pages, Customer + Lawyer with the portal, 5 contact roles, a file type), 035 (tables)
                 Assert.True(was.Rows + added == after[table].Rows, $"{table}: {was.Rows} rows before, {after[table].Rows} after");
             }
 

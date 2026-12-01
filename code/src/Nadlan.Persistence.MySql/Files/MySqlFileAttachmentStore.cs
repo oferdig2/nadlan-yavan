@@ -139,6 +139,8 @@ public sealed class MySqlFileTargetResolver : IFileTargetResolver
         [FileTargetTypes.Contact] = ("contact", "contact_id"),
         [FileTargetTypes.User] = ("app_user", "user_id"),
         [FileTargetTypes.MapDrop] = ("app_user", "user_id"), // the uploader
+        [FileTargetTypes.Deal] = ("deal", "deal_id"),
+        [FileTargetTypes.DealTask] = ("deal_task", "deal_task_id"),
     };
 
     private readonly MySqlDatabase _db;

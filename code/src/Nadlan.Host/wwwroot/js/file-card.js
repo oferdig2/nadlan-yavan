@@ -431,10 +431,16 @@
     return Number(m[3]) + " " + MONTHS[Number(m[2]) - 1] + " " + m[1] + (withTime ? ", " + m[4] + ":" + m[5] : "");
   }
 
-  function renderFileCard(file) {
+  // options.openLink (the Files dialog, signed-in staff only - owner, 2026-11-30): an "Open" link on the picture, shown on
+  // hover, and the title says a double-click opens the file. Called from Array.map too, so a number is no options.
+  function renderFileCard(file, options) {
     var esc = Nadlan.format.escapeHtml;
-    var html = "<div class=\"file-card\" data-file-id=\"" + file.fileAttachmentId + "\" title=\"Click to edit details\">" +
-      "<div class=\"file-thumb-wrap\">" + thumbHtml(file) + "</div>" +
+    var openLink = !!(options && typeof options === "object" && options.openLink);
+    var html = "<div class=\"file-card\" data-file-id=\"" + file.fileAttachmentId + "\" title=\"" +
+      (openLink ? "Click to edit details · double-click to open" : "Click to edit details") + "\">" +
+      "<div class=\"file-thumb-wrap\">" + thumbHtml(file) +
+      (openLink ? "<a class=\"file-open-link\" href=\"/api/files/" + file.fileAttachmentId + "/content\" target=\"_blank\" rel=\"noopener\" title=\"Open the file in a new tab\">Open</a>" : "") +
+      "</div>" +
       "<div class=\"file-title\">" + esc(file.caption || file.originalFileName) + "</div>" +
       "<div class=\"file-sub muted\">" + esc(file.fileTypeName) + " · " + Nadlan.formatFileSize(file.fileSize) + "</div>" +
       (file.takenLocal ? "<div class=\"file-sub file-taken muted\">taken " + esc(takenDate(file.takenLocal)) + "</div>" : "") +

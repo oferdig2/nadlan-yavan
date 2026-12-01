@@ -117,7 +117,7 @@ public static class PresentationEndpoints
     /// hideNumbers: no KAEK, OT or plot - a public link's viewer isn't signed in (owner, 2026-11-09: the numbers are for
     /// GreekPlot users only, not customers).
     internal static async Task<(List<object> Items, int Total, bool Truncated)> BuildAsync(IServiceProvider services, UserAccess me, long? portfolioId,
-        IReadOnlyList<long>? assetIds, bool forSaleOnly, CancellationToken ct, bool hideNumbers = false)
+        IReadOnlyList<long>? assetIds, bool forSaleOnly, CancellationToken ct, bool hideNumbers = false, bool hidePrice = false)
     {
         var policy = services.GetRequiredService<AccessPolicy>();
         var portfolios = services.GetRequiredService<IPortfolioStore>();
@@ -177,7 +177,7 @@ public static class PresentationEndpoints
                 }
 
                 var seaMetres = sea.Settings.Shown(g.Select(a => seaByParcel.GetValueOrDefault(a.ParcelId)).Where(m => m is not null).Min());
-                items.Add(Item(g.ToList(), asset, plotSqm, await MediaAsync(me, files, urls, g.Key, g.Select(a => a.ParcelId).Distinct(), ct, video), seaMetres, hideNumbers));
+                items.Add(Item(g.ToList(), asset, plotSqm, await MediaAsync(me, files, urls, g.Key, g.Select(a => a.ParcelId).Distinct(), ct, video), seaMetres, hideNumbers, hidePrice));
             }
 
             return (items, all.Count, all.Count > groups.Count);
@@ -188,8 +188,9 @@ public static class PresentationEndpoints
     /// One stop of the presentation: the Asset (one row per Parcel) as a buyer may read it. Never people - no Managing
     /// Contact, creator, uploader or any user / contact name, phone or email (owner, 2026-10-25; tested).
     /// </summary>
+    /// <param name="hidePrice">no price at all, whoever may see it (the deals portal: owner, 2026-11-23)</param>
     internal static object Item(IReadOnlyList<AssetMapItem> rows, Asset? asset, decimal? plotSqm, List<object> media, int? seaMetres = null,
-        bool hideNumbers = false)
+        bool hideNumbers = false, bool hidePrice = false)
     {
         var first = rows[0];
         return new
@@ -203,8 +204,8 @@ public static class PresentationEndpoints
                 .Select(a => "OT " + (a.Ot ?? "—") + " / Plot " + (a.Plot ?? "—")).Distinct()) is { Length: > 0 } op ? op : null,
             statusName = first.StatusName,
             statusColor = first.StatusColor,
-            askPrice = first.PriceVisible ? first.AskPrice : null,
-            currencyCode = first.PriceVisible ? first.CurrencyCode : null,
+            askPrice = first.PriceVisible && !hidePrice ? first.AskPrice : null,
+            currencyCode = first.PriceVisible && !hidePrice ? first.CurrencyCode : null,
             houseSqm = asset?.HouseSqm,
             plotSqm,
             seaMetres, // distance to the sea, only when under the display limit

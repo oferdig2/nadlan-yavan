@@ -35,7 +35,7 @@
       var visible = rows.filter(function (r) { return !filter || (r.code + " " + r.name).toLowerCase().indexOf(filter) >= 0; });
       $root.find("tbody").html(visible.map(function (r) {
         return "<tr class=\"" + (r.isActive ? "" : "inactive") + "\">" +
-          "<td class=\"kaek\">" + esc(r.code) + "</td><td>" + esc(r.name) + "</td>" +
+          "<td class=\"kaek\">" + esc(r.code) + "</td><td>" + esc(r.name) + (r.isSystem ? " <span class=\"muted\" title=\"A field of every deal: stays active\">(deals)</span>" : "") + "</td>" +
           (options.hasColor ? "<td><span class=\"swatch\" style=\"background:" + esc(r.color || "#ccc") + "\"></span> " + esc(r.color || "") + "</td>" : "") +
           (options.hasCategory ? "<td>" + esc(r.category || "") + "</td>" : "") +
           "<td>" + r.sortOrder + "</td>" +
@@ -60,7 +60,8 @@
           (options.hasCategory ? "<label>Category (drives who may see these files later)<select class=\"input\" name=\"category\">" +
             FILE_CATEGORIES.map(function (c) { return "<option" + (c === r.category ? " selected" : "") + ">" + c + "</option>"; }).join("") + "</select></label>" : "") +
           "<label>Sort order<input class=\"input\" name=\"sortOrder\" data-type=\"number\" value=\"" + r.sortOrder + "\"></label>" +
-          "<label class=\"check\"><input type=\"checkbox\" name=\"isActive\"" + (r.isActive ? " checked" : "") + "> Active (inactive values stay on existing records but can't be chosen)</label>" +
+          "<label class=\"check\"><input type=\"checkbox\" name=\"isActive\"" + (r.isActive ? " checked" : "") + (r.isSystem ? " disabled" : "") + "> Active (inactive values stay on existing records but can't be chosen)</label>" +
+          (r.isSystem ? "<div class=\"muted\">Used by deals (Buyer, Seller, Office are fields of every deal): it stays active; its name can change.</div>" : "") +
         "</form>");
 
       var d = Nadlan.dialog.open({

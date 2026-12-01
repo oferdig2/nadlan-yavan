@@ -9,12 +9,15 @@ internal static class AgentShareSql
     public const string Source = "AGENT_SHARE";
 
     /// <summary>
-    /// User <paramref name="u"/> is an agent: active, and their role neither sees nor edits every Asset (Admins and Data
-    /// persons see the Asset anyway - nothing to share).
+    /// User <paramref name="u"/> is an agent: active, their role opens the map or the Asset table (owner, 2026-11-23: deal
+    /// parties and any other outside role never are), and it neither sees nor edits every Asset (Admins and Data persons
+    /// see the Asset anyway - nothing to share).
     /// </summary>
     public static string IsAgent(string u) => $"""
         {u}.is_active = 1
         AND NOT EXISTS (SELECT 1 FROM security_role ar WHERE ar.security_role_id = {u}.security_role_id AND ar.is_system = 1)
+        AND EXISTS (SELECT 1 FROM role_permission arp JOIN permission ap ON ap.permission_id = arp.permission_id
+                    WHERE arp.security_role_id = {u}.security_role_id AND ap.code IN ('USE_MAP', 'USE_ASSET_TABLE'))
         AND NOT EXISTS (SELECT 1 FROM role_permission arp JOIN permission ap ON ap.permission_id = arp.permission_id
                         WHERE arp.security_role_id = {u}.security_role_id AND ap.code IN ('VIEW_ALL_ASSETS', 'EDIT_ALL_ASSETS'))
         """;

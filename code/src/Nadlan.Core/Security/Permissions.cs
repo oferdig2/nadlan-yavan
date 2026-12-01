@@ -10,6 +10,8 @@ public static class Permissions
     public const string SharePresentation = "SHARE_PRESENTATION"; // public presentation links (migration 025)
     public const string ViewAnalytics = "VIEW_ANALYTICS"; // who opened public links and what they did there (migration 026)
     public const string ViewAnalyticsPage = "VIEW_ANALYTICS_PAGE"; // the analytics page and a link's customer - Admin only (migration 027)
+    public const string CreateDeals = "CREATE_DEALS"; // the Deals pages: create deals, run the ones you created (migration 031)
+    public const string UseDealsPortal = "USE_DEALS_PORTAL"; // the deals portal: your own deals as a party (migration 031)
 
     /// <summary>Every geographic area. Without it the user sees only the areas set on their user (app_user_area).</summary>
     public const string AllAreas = "ALL_AREAS";

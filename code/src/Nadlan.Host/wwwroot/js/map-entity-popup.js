@@ -51,6 +51,8 @@
             "<button type=\"button\" class=\"btn btn-small\" data-history=\"" + a.assetId + "\">History</button>" +
             // Add this one Asset to a portfolio; the picker starts on the last one used (owner, 2026-11-17). Not a beach.
             (a.isBeach ? "" : "<button type=\"button\" class=\"btn btn-small\" data-portfolio=\"" + a.assetId + "\" title=\"Add this asset to a portfolio (the one you used last is chosen)\">+ Portfolio</button>") +
+            // A deal starts from an Asset (owner, 2026-11-23): deal.html asks before it creates one.
+            (a.isBeach || !Nadlan.session.can("CREATE_DEALS") ? "" : "<a class=\"btn btn-small\" href=\"/deal.html?newFromAsset=" + a.assetId + "\" target=\"_blank\" rel=\"noopener\" title=\"Start a deal for this asset\">+ Deal</a>") +
           "</span>" +
           // The Asset's own photos and videos (remark 13), filled in by loadAssetMedia; a set of its own for the viewer.
           "<div class=\"card-asset-media\" data-asset-media=\"" + a.assetId + "\" data-view-set hidden></div>" +
