@@ -266,6 +266,9 @@ public sealed class AuthService
         await _users.SetPasswordAsync(user.UserId, PasswordHasher.Hash(newPassword!), mustChangePassword: false, ct);
         await _activity.RecordAsync(new ActivityEntry("User", user.UserId, ActivityActions.PasswordReset,
             found.Purpose == PasswordTokenPurposes.Invite ? "Password set from an invitation link." : "Password reset from an email link."), ct);
+        // The link signs the person in right away (POST /api/auth/reset), so it counts as a sign-in: the deal page's parties
+        // showed "login made, not signed in yet" for someone already in their portal (2026-12-01).
+        await _users.RecordLoginAsync(user.UserId, LoginMethods.Password, ct);
         return await _users.GetAsync(user.UserId, ct) ?? user;
     }
 }

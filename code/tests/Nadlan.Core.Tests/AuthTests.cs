@@ -138,7 +138,9 @@ public class AuthTests
 
         var created = await auth.CreateResetTokenAsync("agent@example.gr");
         Assert.NotNull(created);
-        await auth.ResetPasswordAsync(created.Value.Token, Password);
+        Assert.Null(users.Get(1).LastLoginUtc);
+        var signedIn = await auth.ResetPasswordAsync(created.Value.Token, Password);
+        Assert.NotNull(signedIn.LastLoginUtc); // the link signs them in: it counts as a sign-in (2026-12-01)
 
         Assert.True((await auth.PasswordLoginAsync("agent@example.gr", Password)).Succeeded);
         await Assert.ThrowsAsync<DomainValidationException>(() => auth.ResetPasswordAsync(created.Value.Token, "another password 1"));
